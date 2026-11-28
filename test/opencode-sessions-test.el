@@ -1352,6 +1352,26 @@ selection or only one variant."
         (should (equal "" (dots levels "default"))))
       (should (equal "" (dots '("high") "high"))))))
 
+(ert-deftest opencode-select-variant-test ()
+  "Selecting a variant sets it on the agent's model, defaulting to the current one.
+Cycling wraps around, and a model without variants is a user error."
+  (with-opencode-session-test-buffer
+    (cl-letf (((symbol-function 'opencode--current-model)
+               (lambda () '((variants . (((id . "low")) ((id . "high"))))))))
+      (setq opencode-session-agent
+            (list '(id . "a") (list 'model '(id . "m") '(variant . "low"))))
+      (cl-letf (((symbol-function 'completing-read)
+                 (lambda (_prompt collection &rest args)
+                   (should (equal '("low" "high") collection))
+                   (should (equal "low" (nth 4 args)))
+                   "high")))
+        (opencode-select-variant))
+      (should (equal "high" (map-nested-elt opencode-session-agent '(model variant))))
+      (opencode-cycle-variant)
+      (should (equal "low" (map-nested-elt opencode-session-agent '(model variant)))))
+    (cl-letf (((symbol-function 'opencode--current-model) #'ignore))
+      (should-error (opencode-select-variant) :type 'user-error))))
+
 (ert-deftest opencode-mode-line-format-specs-test ()
   "Specs expand with their percent signs escaped for the mode line.
 Specs that aren't ours, and a literal %%, are left for the mode line."

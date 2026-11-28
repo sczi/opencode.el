@@ -170,24 +170,36 @@ Each element is (display-name model-ref provider-id)."
   "Return the active model for this session, as a Model.Info."
   (opencode--find-model (alist-get 'model opencode-session-agent)))
 
+(defun opencode--variant-ids ()
+  "Return the ids of the current model's variants, or signal a user error."
+  (unless opencode-session-agent
+    (user-error "not in a session"))
+  (or (mapcar (lambda (variant) (alist-get 'id variant))
+              (alist-get 'variants (opencode--current-model)))
+      (user-error "No variants")))
+
+(defun opencode--set-variant (variant)
+  "Set the variant of the current agent's model to VARIANT."
+  (setf (alist-get 'variant (alist-get 'model opencode-session-agent)) variant)
+  (force-mode-line-update))
+
+(defun opencode-select-variant ()
+  "Select a variant for the current model using completion."
+  (interactive)
+  (opencode--set-variant
+   (completing-read "Variant: " (opencode--variant-ids) nil t nil nil
+                    (map-nested-elt opencode-session-agent '(model variant)))))
+
 (defun opencode--cycle-variant (step)
   "Move STEP places through the current model's variants, wrapping around.
 With no variant selected, start from the first or last variant."
-  (unless opencode-session-agent
-    (user-error "not in a session"))
-  (let* ((ids (mapcar (lambda (variant) (alist-get 'id variant))
-                      (alist-get 'variants (opencode--current-model))))
+  (let* ((ids (opencode--variant-ids))
          (current (map-nested-elt opencode-session-agent '(model variant)))
          (pos (cl-position current ids :test #'equal)))
-    (if (null ids)
-        (message "No variants")
-      (let ((variant (nth (if pos
-                              (mod (+ pos step) (length ids))
-                            (if (> step 0) 0 (1- (length ids))))
-                          ids)))
-        (setf (alist-get 'variant (alist-get 'model opencode-session-agent))
-              variant)
-        (force-mode-line-update)))))
+    (opencode--set-variant (nth (if pos
+                                    (mod (+ pos step) (length ids))
+                                  (if (> step 0) 0 (1- (length ids))))
+                                ids))))
 
 (defun opencode-cycle-variant ()
   "Switch to the next variant of the current model."

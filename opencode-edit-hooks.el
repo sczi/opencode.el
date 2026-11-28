@@ -359,7 +359,8 @@ beside it, like test helpers in a test directory that isn't on it."
                     yaml-mode
                     yaml-ts-mode
                     nim-mode
-                    nim-ts-mode)))
+                    nim-ts-mode
+                    org-mode)))
 
 (provide 'opencode-edit-hooks)
 ;;; opencode-edit-hooks.el ends here

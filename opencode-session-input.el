@@ -381,8 +381,9 @@ sent instead, which can't be done for a directory."
     (when (and file (file-exists-p file))
       (ignore-errors (delete-file file)))))
 
-(defmacro with-last-opencode-session (&rest body)
+(defmacro opencode--with-last-session (&rest body)
   "Run BODY with the last used opencode session buffer active."
+  (declare (indent 0) (debug t))
   `(if opencode-last-session-buffer
        (if (buffer-live-p opencode-last-session-buffer)
            (with-current-buffer opencode-last-session-buffer
@@ -396,24 +397,24 @@ sent instead, which can't be done for a directory."
   "Add a FILE to context, or prompt for file in current project.
 With a prefix argument (PROMPT-DIRECTORIES), show directories instead of files."
   (interactive (list nil current-prefix-arg))
-  (with-last-opencode-session
-   (let* ((project (project-current t))
-          (root (project-root project))
-          (all-files (project-files project)))
-     (opencode--add-file-to-context
-      (or file
-          (project--read-file-name
-           project
-           "Add to context"
-           (if prompt-directories
-               (delete root
-                       (delete-dups
-                        (cons
-                         (concat root "./")
-                         (mapcar #'file-name-directory all-files))))
-             all-files)
-           nil
-           'file-name-history))))))
+  (opencode--with-last-session
+    (let* ((project (project-current t))
+           (root (project-root project))
+           (all-files (project-files project)))
+      (opencode--add-file-to-context
+       (or file
+           (project--read-file-name
+            project
+            "Add to context"
+            (if prompt-directories
+                (delete root
+                        (delete-dups
+                         (cons
+                          (concat root "./")
+                          (mapcar #'file-name-directory all-files))))
+              all-files)
+            nil
+            'file-name-history))))))
 
 (defun opencode-add-file-dwim ()
   "If in Dired, add all marked files, or file at point if none marked.
@@ -434,13 +435,13 @@ Otherwise prompt for file in current project."
   (let ((buffer (if opencode-session-id
                     (read-buffer "Add to context: ")
                   (buffer-name))))
-    (with-last-opencode-session
-     (opencode--insert-label
-      buffer
-      (opencode--text-attachment
-       (with-current-buffer buffer
-         (buffer-substring-no-properties (point-min) (point-max)))
-       buffer)))))
+    (opencode--with-last-session
+      (opencode--insert-label
+       buffer
+       (opencode--text-attachment
+        (with-current-buffer buffer
+          (buffer-substring-no-properties (point-min) (point-max)))
+        buffer)))))
 
 (defun opencode--region-location (beg end)
   "Return (END START-LINE START-COL END-LINE END-COL) for BEG to END.
@@ -515,8 +516,8 @@ line numbers, if it's on the host of the last session's server."
                                     "[ \t\n\r]+" " " (string-trim region))
                                    24 0 nil (truncate-string-ellipsis)))
                           region)))))
-    (with-last-opencode-session
-     (opencode--insert-label name (opencode--text-attachment text name)))))
+    (opencode--with-last-session
+      (opencode--insert-label name (opencode--text-attachment text name)))))
 
 (defun opencode-add-region ()
   "Add the active region to context.

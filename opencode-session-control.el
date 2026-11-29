@@ -5,6 +5,8 @@
 ;; Author: Scott Zimmermann <sczi@disroot.org>
 ;; Keywords: internal
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;; Commentary:
 
 ;; A table of the sessions of a project, to open and manage them.
@@ -149,6 +151,9 @@ The table's copy may be stale, like from before a revert was staged."
   ;; Doom ignores buffers it doesn't consider real when choosing which buffer
   ;; to show after killing one, or for `evil-switch-to-windows-last-buffer'.
   (setq-local doom-real-buffer-p t)
+  ;; vtable has no way to customize sorting, so advise it, once one of our
+  ;; tables exists; it's removed by `opencode-session-control-unload-function'
+  (advice-add 'vtable--sort :around #'opencode--session-control-sort-tree)
   (setq-local mode-line-misc-info
               '((:eval (opencode--session-control-usage-item nil))
                 (:eval (default-value 'mode-line-misc-info))
@@ -638,8 +643,6 @@ on every table, and `vtable--sort' runs in the table's buffer."
                                             root-order)
                                    (gethash (car line) tree-order)))))))))
 
-(advice-add 'vtable--sort :around #'opencode--session-control-sort-tree)
-
 (defun opencode--session-control-insert-table (sessions columns)
   "Insert a vtable of SESSIONS with COLUMNS, a list of column keys.
 If `opencode-session-control-verbose' is non-nil show them as a tree."
@@ -788,6 +791,12 @@ opened for.  It's on the current connection's server."
                               (opencode--format-time-ago
                                (opencode--time-ago project 'active))
                               (opencode--time-ago project 'active))))))))
+
+(defun opencode-session-control-unload-function ()
+  "Remove the `vtable--sort' advice when unloading `opencode-session-control'.
+Return nil so `unload-feature' does the rest of its usual unloading."
+  (advice-remove 'vtable--sort #'opencode--session-control-sort-tree)
+  nil)
 
 (provide 'opencode-session-control)
 ;;; opencode-session-control.el ends here

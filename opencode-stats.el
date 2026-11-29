@@ -2,6 +2,8 @@
 
 ;; Keywords: tools
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;; Commentary:
 
 ;; `opencode-stats' shows a dashboard of the server's session statistics, the

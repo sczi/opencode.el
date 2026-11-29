@@ -5,6 +5,8 @@
 ;; Author: Scott Zimmermann <sczi@disroot.org>
 ;; Keywords: internal
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;; Commentary:
 
 ;; The prompt of session buffers: attachments, slash commands, and the
@@ -267,7 +269,7 @@ Unless it already was downloaded, or FORCE."
                                            .name
                                            .description))))))
         (when command
-          (insert (concat "/" command " "))))
+          (insert "/" command " ")))
     (call-interactively #'self-insert-command)))
 
 (defun opencode--attachable-file-p (file)
@@ -372,14 +374,14 @@ sent instead, which can't be done for a directory."
           (push file opencode--temp-files)
           (opencode--add-file-to-context file (file-name-nondirectory file)))
       (error
-       (ignore-errors (delete-file file))
+       (ignore-error file-error (delete-file file))
        (signal (car error) (cdr error))))))
 
 (defun opencode--delete-temp-files (files)
   "Delete temporary FILES created by opencode."
   (dolist (file files)
-    (when (and file (file-exists-p file))
-      (ignore-errors (delete-file file)))))
+    (when file
+      (ignore-error file-error (delete-file file)))))
 
 (defmacro opencode--with-last-session (&rest body)
   "Run BODY with the last used opencode session buffer active."

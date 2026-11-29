@@ -2,6 +2,8 @@
 
 ;; Keywords: internal
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;; Commentary:
 
 ;; Dispatch of the events from an opencode server's event stream.

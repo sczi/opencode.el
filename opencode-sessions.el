@@ -5,6 +5,8 @@
 ;; Author: Scott Zimmermann <sczi@disroot.org>
 ;; Keywords: internal
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;; Commentary:
 
 ;; Code for managing opencode sessions
@@ -533,18 +535,28 @@ and is hidden when blank.  For `pre-redisplay-functions'."
         (set-window-parameter window 'opencode-header (and header t))
         (force-mode-line-update)))))
 
-(defun opencode--clear-stale-header-lines (frame)
-  "Remove session header lines from windows of FRAME showing other buffers.
-For `window-buffer-change-functions'."
-  (dolist (window (window-list frame 'never))
-    (when (and (window-parameter window 'opencode-header)
-               (not (with-current-buffer (window-buffer window)
-                      (derived-mode-p 'opencode-session-mode))))
-      (set-window-parameter window 'header-line-format nil)
-      (set-window-parameter window 'opencode-header nil)
-      (set-window-parameter window 'opencode-overflow nil))))
+(defun opencode--clear-header-line (window)
+  "Remove the session header line from WINDOW."
+  (set-window-parameter window 'header-line-format nil)
+  (set-window-parameter window 'opencode-header nil)
+  (set-window-parameter window 'opencode-overflow nil))
 
-(add-hook 'window-buffer-change-functions #'opencode--clear-stale-header-lines)
+(defun opencode--clear-stale-header-line (window)
+  "Remove the session header line from WINDOW if it left the session buffer.
+For the buffer-local `window-buffer-change-functions', which also run
+for the buffer WINDOW showed before."
+  (when (and (window-live-p window)
+             (window-parameter window 'opencode-header)
+             (not (with-current-buffer (window-buffer window)
+                    (derived-mode-p 'opencode-session-mode))))
+    (opencode--clear-header-line window)))
+
+(defun opencode--clear-header-lines-on-kill ()
+  "Remove the session header line from windows showing the killed buffer.
+For `kill-buffer-hook', as `window-buffer-change-functions' doesn't run
+for a buffer that's no longer live."
+  (dolist (window (get-buffer-window-list nil nil t))
+    (opencode--clear-header-line window)))
 
 (defun opencode--setup-mode-line ()
   "Set up the mode line and header line of a session buffer."
@@ -552,7 +564,9 @@ For `window-buffer-change-functions'."
   (if opencode-mode-line-format
       (setq-local mode-line-format '(:eval (opencode--mode-line)))
     (kill-local-variable 'mode-line-format))
-  (add-hook 'pre-redisplay-functions #'opencode--update-header-line nil t))
+  (add-hook 'pre-redisplay-functions #'opencode--update-header-line nil t)
+  (add-hook 'window-buffer-change-functions #'opencode--clear-stale-header-line nil t)
+  (add-hook 'kill-buffer-hook #'opencode--clear-header-lines-on-kill nil t))
 
 (defun opencode--session-title (session)
   "Return the title of SESSION, which a new session may not have yet."
@@ -587,7 +601,7 @@ are marked with ✦."
 
 (defvar eglot--servers-by-project)
 (declare-function eglot--current-project "eglot")
-(declare-function eglot--capabilities "eglot")
+(declare-function eglot--capabilities "eglot" t t)
 (declare-function eglot--request "eglot")
 
 (defun opencode--eglot-workspace-symbols (prefix)
@@ -648,8 +662,13 @@ from a session buffer whatever languages the project uses."
   (when (and (fboundp 'slime-connected-p) (slime-connected-p))
     ;; The Lisp may abort the request (swanky-python does outside Python
     ;; buffers), which shouldn't stop the remaining capfs.
-    (when-let* ((result (ignore-errors
-                          (slime--completion-at-point))))
+    (when-let* ((result (condition-case err
+                            (slime--completion-at-point)
+                          (error
+                           (opencode--log-event
+                            "WARNING slime"
+                            (format "completion failed: %S" err))
+                           nil))))
       (if (functionp result)
           result
         (append result '(:exclusive no))))))

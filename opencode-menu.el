@@ -2,6 +2,8 @@
 
 ;; Keywords: internal
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;; Commentary:
 
 ;; A transient menu with a heading and suffixes given when it's shown, used
@@ -56,13 +58,12 @@ _CHILDREN is the statically-defined children, of which there are none."
     (setq truncate-lines nil
           word-wrap t)))
 
-(add-hook 'transient-setup-buffer-hook #'opencode-menu--wrap-lines)
-
 (defun opencode-menu-show (heading suffixes &optional value scope)
   "Show a menu with HEADING and SUFFIXES, a list of transient suffix specs.
 VALUE is the list of arguments to enable initially.  SCOPE identifies what
 the menu is for, see `opencode-menu-active-p'.  Actions are done in the
 current buffer.  This replaces a suspended menu."
+  (add-hook 'transient-setup-buffer-hook #'opencode-menu--wrap-lines)
   (setq opencode-menu--heading heading
         opencode-menu--suffixes suffixes
         opencode-menu--buffer (current-buffer))

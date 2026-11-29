@@ -5,6 +5,8 @@
 ;; Author: Arthur Heymans <arthur@aheymans.xyz>
 ;; Keywords: internal
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;; Commentary:
 
 ;; The server asks the user for input with forms: the question tool, web

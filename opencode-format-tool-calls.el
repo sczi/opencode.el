@@ -5,6 +5,8 @@
 ;; Author: Scott Zimmermann <sczi@disroot.org>
 ;; Keywords: internal
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;; Commentary:
 
 ;; Code for managing formatting opencode tool calls for display
@@ -111,7 +113,12 @@ arguments, is shown generically."
 
   (or (when-let* ((tool-formatter (and input
                                        (cdr (assoc-string tool opencode-tool-formatters)))))
-        (ignore-errors (funcall tool-formatter input)))
+        (condition-case err
+            (funcall tool-formatter input)
+          (error
+           (opencode--log-event "TOOL-FORMAT-ERROR"
+                                (format "%s formatter failed on %S: %S" tool input err))
+           nil)))
       (opencode--format-tool-call-generic tool input)))
 
 (defun opencode--format-tool-call-generic (tool input)

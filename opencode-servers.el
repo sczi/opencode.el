@@ -2,6 +2,8 @@
 
 ;; Keywords: internal
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;; Commentary:
 
 ;; Starting, connecting to and disconnecting from opencode servers, and

@@ -5,6 +5,8 @@
 ;; Author: Scott Zimmermann <sczi@disroot.org>
 ;; Keywords: internal
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;; Commentary:
 
 ;; Display streamed and replayed session messages, tool calls and
@@ -62,8 +64,9 @@ A list of alists with a content and a status.")
   "Return the todos of TODOS, the todos input of a todowrite tool call.
 Models sometimes send it as a JSON string.  Malformed todos are dropped."
   (let ((todos (if (stringp todos)
-                   (ignore-errors (json-parse-string todos :object-type 'alist
-                                                     :array-type 'list))
+                   (ignore-error json-parse-error
+                     (json-parse-string todos :object-type 'alist
+                                        :array-type 'list))
                  todos)))
     (cl-loop for todo in (and (listp todos) todos)
              for content = (and (consp todo) (alist-get 'content todo))
@@ -1262,8 +1265,8 @@ It's displayed as its name, with the image as its `display'."
                .uri
                (string-match "\\`data:[^,]*;base64," .uri))
       (when-let* ((image (opencode--inline-image
-                          (ignore-errors
-                            (base64-decode-string (substring .uri (match-end 0))))
+                          (base64-decode-string (substring .uri (match-end 0))
+                                                nil t)
                           t)))
         (propertize (or .name "image") 'display image)))))
 

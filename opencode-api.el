@@ -5,6 +5,8 @@
 ;; Author: Scott Zimmermann <sczi@disroot.org>
 ;; Keywords: internal
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;; Commentary:
 
 ;; Wrapper for opencode api
@@ -36,10 +38,10 @@ Or nil (default) to turn off logging.")
   "Return a message for ERR, the `plz-error' from requesting PATH.
 Shows the _tag and message of the server's JSON error body, if it has one."
   (let* ((response (plz-error-response err))
-         (body (and response
-                    (ignore-errors
-                      (json-parse-string (plz-response-body response)
-                                         :object-type 'alist))))
+         (raw (and response (plz-response-body response)))
+         (body (and (stringp raw)
+                    (ignore-error json-error
+                      (json-parse-string raw :object-type 'alist))))
          (message (and (consp body) (alist-get 'message body))))
     (if message
         (format "error requesting %s: %s: %s" path (alist-get '_tag body) message)

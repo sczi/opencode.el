@@ -5,6 +5,8 @@
 ;; Author: Scott Zimmermann <sczi@disroot.org>
 ;; Keywords: internal
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;; Commentary:
 
 ;; Common code shared through the package
@@ -70,19 +72,26 @@ can't be made from the event stream's process filter."
             (unless (string-suffix-p "\n" text) "\n")
             fence)))
 
+(defcustom opencode-json-pretty-print-max-size 50000
+  "Maximum size in characters of JSON tool output to pretty-print.
+Larger JSON output is shown as is."
+  :type 'natnum
+  :group 'opencode)
+
 (defun opencode--fenced-output (text)
   "Return tool output TEXT in a fenced block.
 A JSON object or array is labeled as JSON, and pretty-printed unless it's
-too large to do so quickly."
+larger than `opencode-json-pretty-print-max-size'."
   (let ((trimmed (string-trim text)))
     (if (and (string-match-p "\\`[[{]" trimmed)
-             (ignore-errors (json-parse-string trimmed)))
+             (ignore-error json-error (json-parse-string trimmed)))
         (opencode--fenced-block
-         (or (ignore-errors
-               (with-temp-buffer
-                 (insert trimmed)
-                 (json-pretty-print-buffer)
-                 (buffer-string)))
+         (or (and (<= (length trimmed) opencode-json-pretty-print-max-size)
+                  (ignore-error json-error
+                    (with-temp-buffer
+                      (insert trimmed)
+                      (json-pretty-print-buffer)
+                      (buffer-string))))
              text)
          "json")
       (opencode--fenced-block text "text"))))

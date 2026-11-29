@@ -5,6 +5,8 @@
 ;; Author: Scott Zimmermann <sczi@disroot.org>
 ;; Keywords: internal
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;; Commentary:
 
 ;; Integration with ERT - report test failures to opencode
@@ -26,7 +28,8 @@
 
 (defun opencode--ert-test-location (name)
   "Return (FILE LINE SOURCE) of the definition of the ERT test NAME, or nil."
-  (when-let* ((loc (ignore-errors (find-definition-noselect name 'ert--test)))
+  (when-let* ((file (symbol-file name 'ert--test))
+              (loc (find-definition-noselect name 'ert--test file))
               ((cdr loc)))
     (with-current-buffer (car loc)
       (save-excursion

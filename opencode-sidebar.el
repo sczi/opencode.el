@@ -2,6 +2,8 @@
 
 ;; Keywords: tools
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;; Commentary:
 
 ;; A side window showing information about a session, like the TUI's
@@ -219,7 +221,7 @@ and :branch, its git branch."
 
 (defun opencode-sidebar-step ()
   "Return a plist of the step at point in the session.
-See `opencode-sidebar--step'.  It's found once per redraw."
+See function `opencode-sidebar--step'.  It's found once per redraw."
   (let ((cache opencode-sidebar--step-cache))
     (cond ((not cache) (opencode-sidebar-with-session (opencode-sidebar--step)))
           ((car cache) (cdr cache))
@@ -360,9 +362,6 @@ selected."
            (set-frame-parameter frame 'opencode-sidebar-suspended nil)
            (opencode-sidebar--show session frame)))))
 
-(add-hook 'window-selection-change-functions #'opencode-sidebar--follow)
-(add-hook 'window-buffer-change-functions #'opencode-sidebar--follow)
-
 (defun opencode-sidebar--set-session (sidebar session &optional force)
   "Make SIDEBAR show SESSION buffer, redrawing it if it changed or FORCE."
   (with-current-buffer sidebar
@@ -471,7 +470,8 @@ Including those of its subagents, oldest first."
 Not over Tramp, as it's slow and can be run from a process filter."
   (opencode-sidebar-store
    :branch (unless (file-remote-p default-directory)
-             (ignore-errors (magit-get-current-branch)))))
+             ;; signaled if the directory was deleted
+             (ignore-error file-missing (magit-get-current-branch)))))
 
 (defun opencode-sidebar--fetchers ()
   "Return an alist of the sidebar's data keys and the functions fetching them.
@@ -582,11 +582,16 @@ For a session buffer's `post-command-hook'."
       (setq opencode-sidebar--step step)
       (opencode-sidebar-session-changed))))
 
-(defun opencode-sidebar--track-point ()
-  "Make the sidebar of the current session buffer follow its point."
-  (add-hook 'post-command-hook #'opencode-sidebar--point-moved nil t))
+(defun opencode-sidebar--session-setup ()
+  "Make the sidebar follow the current session buffer's point and windows.
+For `opencode-session-mode-hook'.  The window change hooks are global,
+not buffer-local, as those don't run when a session's window is deleted
+or the session is killed; adding them again is a no-op."
+  (add-hook 'post-command-hook #'opencode-sidebar--point-moved nil t)
+  (add-hook 'window-selection-change-functions #'opencode-sidebar--follow)
+  (add-hook 'window-buffer-change-functions #'opencode-sidebar--follow))
 
-(add-hook 'opencode-session-mode-hook #'opencode-sidebar--track-point)
+(add-hook 'opencode-session-mode-hook #'opencode-sidebar--session-setup)
 
 ;; for the share of the 5h budget in the cost
 (add-hook 'opencode-claude-plan-tier-hook #'opencode-sidebar--schedule-redraw)
@@ -1165,7 +1170,7 @@ session's buffer, for its server and directory."
   "Insert TEXT at the end of the output, following it where point is at the end."
   (let ((inhibit-read-only t))
     ;; windows at the end follow by `window-point-insertion-type'
-    (if (= (point) (point-max))
+    (if (eobp)
         (insert text)
       (save-excursion
         (goto-char (point-max))

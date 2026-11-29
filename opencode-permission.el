@@ -5,6 +5,8 @@
 ;; Author: nineluj <code@nineluj.com>
 ;; Keywords: tools, llm, opencode
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;; Commentary:
 
 ;; Provides a transient-based UI for responding to permission requests

@@ -1,9 +1,11 @@
-;;; opencode-sessions.el --- Convert opencode session to markdown  -*- lexical-binding: t; -*-
+;;; opencode-convert.el --- Convert opencode session to markdown  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026  Scott Zimmermann
 
 ;; Author: Scott Zimmermann <sczi@disroot.org>
 ;; Keywords: internal
+
+;; SPDX-License-Identifier: GPL-3.0-or-later
 
 ;;; Commentary:
 

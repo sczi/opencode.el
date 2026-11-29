@@ -2,6 +2,8 @@
 
 ;; Keywords: internal
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;; Commentary:
 
 ;; Connections to opencode servers, and which one to use for a request.

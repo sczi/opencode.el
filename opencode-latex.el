@@ -1,5 +1,7 @@
 ;;; opencode-latex.el --- Render LaTeX math in session buffers  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;; Commentary:
 
 ;; Display $...$ and $$...$$ math in session buffers as SVG images,
@@ -113,8 +115,9 @@ height and depth are logged to align its baseline with the text."
     ;; a timed out process is still dying and writing to DIR.
     (let ((finish (lambda (rendering)
                     (unless rendering
-                      (ignore-errors (opencode--latex-log-error dir tex)))
-                    (ignore-errors (delete-directory dir t))
+                      (ignore-error file-error
+                        (opencode--latex-log-error dir tex)))
+                    (ignore-error file-error (delete-directory dir t))
                     (funcall then (or rendering 'error)))))
       (opencode--latex-run
        "latex" '("-interaction=nonstopmode" "-halt-on-error" "-no-shell-escape"
@@ -130,7 +133,7 @@ height and depth are logged to align its baseline with the text."
               (funcall
                finish
                (when ok
-                 (ignore-errors
+                 (ignore-error file-error
                    (with-temp-buffer
                      (insert-file-contents (expand-file-name "math.log" dir))
                      (when (re-search-forward

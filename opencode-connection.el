@@ -35,7 +35,7 @@ For example:
    (other :port 4097)
    (tunnel :port 4099 :auto-start nil :tramp \"/ssh:user@host:\")
    (nix :port 4098
-        :command \"nix run github:numtide/nix-ai-tools#opencode -- serve --port %p --hostname %h\"))
+        :command \"nix run nixpkgs#opencode -- serve --port %p --hostname %h\"))
 
 \\[universal-argument] \\[opencode] asks which one to connect to."
   :type '(alist :key-type symbol
@@ -57,7 +57,7 @@ for the directories in it."
   :group 'opencode)
 
 (defcustom opencode-project-servers nil
-  "Alist of directories to the name of the server in `opencode-servers' to use there.
+  "Alist of directories to names of servers in `opencode-servers' to use there.
 \\[opencode] run from a buffer whose `default-directory' is one of the
 directories, or below it, connects to that server instead of
 `opencode-default-server'.  When directories are nested, the most specific

@@ -553,7 +553,7 @@ Events are lost when not connected, so this is the only way to see them."
 (add-hook 'opencode-session-loaded-functions #'opencode--fetch-pending-forms)
 
 (defun opencode--form-settled (form-id)
-  "Forget FORM-ID, which was answered or cancelled, and close its menu if it's open.
+  "Forget FORM-ID, which was answered or cancelled, and close its menu if open.
 If its minibuffer prompt is open that's left for the user to finish, and the
 server ignores the answer."
   (setq opencode-forms--queue

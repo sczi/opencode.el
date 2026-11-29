@@ -235,7 +235,7 @@ An alias of a model family, such as opus, uses the family's newest model."
          1e6))))
 
 (defvar opencode-claude-plan-tier-hook nil
-  "Hook run when the Claude plan has been found by `opencode--fetch-claude-plan-tier'.")
+  "Hook run when the Claude plan found by `opencode--fetch-claude-plan-tier'.")
 
 (defun opencode--redraw-all-session-control-buffers ()
   "Redraw the session control buffers of every connection."
@@ -546,7 +546,7 @@ if it charged for other models."
      ,(lambda (object)
         ;; A number rather than "-" keeps the column numerical
         (or (opencode--cache-rate object) -1))))
-  "Alist of (KEY VTABLE-COLUMN-SPEC GETTER [SORT-KEY]) for the session control table.
+  "Alist of (KEY VTABLE-COLUMN-SPEC GETTER [SORT-KEY]) for the session table.
 GETTER is called with the session object.  If SORT-KEY is given, the
 column is sorted by the number it returns when called with the session
 object, instead of by the value GETTER returns.")
@@ -725,7 +725,7 @@ Only live ones, with none if there's no current connection."
   (opencode--map-session-control-buffers #'opencode-sessions-redisplay))
 
 (defun opencode--redraw-session-control-buffers ()
-  "Redraw the current connection's session control buffers from their cached sessions.
+  "Redraw the current connection's session control buffers from cached sessions.
 Unlike `opencode--redisplay-session-control-buffers' it doesn't refetch
 them, for when only local state shown in the table changed."
   (opencode--map-session-control-buffers

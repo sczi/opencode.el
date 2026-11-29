@@ -165,7 +165,7 @@ Returns \"-\" if SECONDS is nil."
     (t nil)))
 
 (defun opencode--input-tokens (object)
-  "Return the input tokens of OBJECT, including those read from or written to cache.
+  "Return the input tokens of OBJECT, including cache reads and writes.
 OBJECT is anything with a `tokens' entry, such as a session, message or
 stats usage."
   (let-alist (alist-get 'tokens object)
@@ -499,12 +499,12 @@ It's the last line if there are fewer than LINE."
     (point)))
 
 (defun opencode--call-preserving-lines (fn)
-  "Call FN, then restore the lines of point in the current buffer and its windows.
-The line of each window's start is restored too, so redrawing the whole
-buffer doesn't scroll windows it isn't selected in.  So are the lines
-windows that previously showed the buffer remember in `window-prev-buffers',
-which `switch-to-buffer' returns to when `switch-to-buffer-preserve-window-point'
-is set, and which erasing the buffer would move to its start."
+  "Call FN, then restore the lines of point in the buffer and its windows.
+The line of each window's start is restored too, so redrawing the whole buffer
+doesn't scroll windows it isn't selected in.  So are the lines windows that
+previously showed the buffer remember in `window-prev-buffers', which
+`switch-to-buffer' returns to when `switch-to-buffer-preserve-window-point' is
+set, and which erasing the buffer would move to its start."
   (let* ((buffer (current-buffer))
          (line (line-number-at-pos))
          (windows (mapcar (lambda (window)

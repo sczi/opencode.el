@@ -43,7 +43,7 @@ When nil, the command is constructed from `opencode-command'.  %h and %p
 in it are replaced by the server's host and port.
 
 Set this to a custom command for special cases like nix:
-  \"nix run github:numtide/nix-ai-tools#opencode -- serve --port %p --hostname %h\""
+  nix run github:numtide/nix-ai-tools#opencode -- serve --port %p --hostname %h"
   :type '(choice (const :tag "Construct from opencode-command" nil)
           (string :tag "Custom command"))
   :group 'opencode)
@@ -169,11 +169,12 @@ host is local.  It's nil if it isn't in `opencode-servers'."
 (defun opencode-autoconnect (on-connect &optional connection no-start)
   "Run ON-CONNECT once connected to CONNECTION's server.
 CONNECTION defaults to `opencode-current-connection', or the connection to
-`opencode-default-server' if there's none.  The connection to the server
-for `default-directory', from `opencode-project-servers' or whose :tramp is
-its host, is created first if it should be the current one.  It connects if needed, starting the server first if it
-isn't running, NO-START is nil and its :auto-start in `opencode-servers'
-allows it.  ON-CONNECT runs with CONNECTION as its current connection."
+`opencode-default-server' if there's none.  The connection to the server for
+`default-directory', from `opencode-project-servers' or whose :tramp is its
+host, is created first if it should be the current one.  It connects if needed,
+starting the server first if it isn't running, NO-START is nil and its
+:auto-start in `opencode-servers' allows it.  ON-CONNECT runs with CONNECTION as
+its current connection."
   (unless (or connection opencode--dispatching-connection opencode-buffer-connection)
     (when-let* ((server (opencode--server-for-directory default-directory)))
       (opencode--server-connection server)))

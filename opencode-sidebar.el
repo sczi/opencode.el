@@ -218,8 +218,8 @@ and :branch, its git branch."
              key))
 
 (defun opencode-sidebar-step ()
-  "Return a plist of the step at point in the session, see `opencode-sidebar--step'.
-It's found once per redraw."
+  "Return a plist of the step at point in the session.
+See `opencode-sidebar--step'.  It's found once per redraw."
   (let ((cache opencode-sidebar--step-cache))
     (cond ((not cache) (opencode-sidebar-with-session (opencode-sidebar--step)))
           ((car cache) (cdr cache))
@@ -235,13 +235,15 @@ The keys are :session, :diff, :mcps, :jobs and :branch, see
   "Timer of the pending redraw of the sidebars.")
 
 (defvar opencode-sidebar--tick-timer nil
-  "Timer ticking every second while a sidebar is visible, see `opencode-sidebar--tick'.")
+  "Timer ticking every second while a sidebar is visible.
+See `opencode-sidebar--tick'.")
 
 (defvar opencode-sidebar--ticks 0
   "Seconds `opencode-sidebar--tick-timer' has ticked, modulo 60.")
 
 (defvar-local opencode-sidebar--step nil
-  "The (TURN . MESSAGE-ID) at point in a session buffer, last time it was looked up.")
+  "The (TURN . MESSAGE-ID) at point in a session buffer.
+As of the last time it was looked up.")
 
 ;;; Buffers and windows
 
@@ -472,7 +474,7 @@ Not over Tramp, as it's slow and can be run from a process filter."
              (ignore-errors (magit-get-current-branch)))))
 
 (defun opencode-sidebar--fetchers ()
-  "Return an alist of the keys of the sidebar's data and the functions fetching them.
+  "Return an alist of the sidebar's data keys and the functions fetching them.
 Of the sections in `opencode-sidebar', from their :fetch, see
 `opencode-sidebar-define-section'.  Undefined sections are left to
 `opencode-sidebar--redraw' to complain about."
@@ -749,9 +751,9 @@ A running turn's time counts up, by redrawing the sidebar every second."
       (concat "@" .agent " " .description))))
 
 (opencode-sidebar-define-section jobs
-  "Insert the running subagents and shell commands of the session and its subagents.
-RET on one opens it, and x cancels it.  Their times count up, by
-redrawing the sidebar every second."
+  "Insert the running subagents and shell commands of the session.
+And those of its subagents.  RET on one opens it, and x cancels it.
+Their times count up, by redrawing the sidebar every second."
   :fetch ((:jobs . opencode-sidebar--fetch-jobs))
   (when-let* ((jobs (opencode-sidebar-data :jobs)))
     (opencode-sidebar--heading "Jobs" (format "(%d running)" (length jobs)))
@@ -1108,7 +1110,7 @@ At most this much of what it's output already is shown when it's opened.")
 Its output's removed with it, so it's then no longer found.")
 
 (defun opencode--cancel-job (job)
-  "Cancel JOB, a subagent or shell Job.Info, and refetch the jobs the sidebars show.
+  "Cancel JOB, a subagent or shell Job.Info, and refetch the sidebars' jobs.
 A subagent's session is interrupted, and a shell command is killed and
 removed, with its output."
   (let* ((text (opencode-sidebar--job-text job))

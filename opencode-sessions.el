@@ -279,9 +279,10 @@ and it has reported its usage.  %r is also empty once the limit has reset.
 Other specs, like %b, are left for the mode line to expand.  Ours take
 precedence over the mode line's %c, %C, %i, %I, %o, %s, %u and %U.
 
-When the mode line is too wide for the window, this is hidden from the
-mode line and shown where `overflow' is in `opencode-header-line-format',
-unless `opencode-overflow-format' is non-nil.  Ignored when `opencode-mode-line-format' is non-nil.
+When the mode line is too wide for the window, this is hidden from the mode line
+and shown where `overflow' is in `opencode-header-line-format', unless
+`opencode-overflow-format' is non-nil.  Ignored when `opencode-mode-line-format'
+is non-nil.
 
 This and `opencode-header-line-format', `opencode-overflow-format' and
 `opencode-mode-line-format' can also be a function, called with no

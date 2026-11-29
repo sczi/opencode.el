@@ -192,7 +192,8 @@ Events are lost when not connected, so this is the only way to see them."
       (set-marker marker nil))))
 
 (defun opencode--permission-replied (session-id request-id reply)
-  "Drop the pending request REQUEST-ID of SESSION-ID, answered with REPLY elsewhere."
+  "Drop the pending request REQUEST-ID of SESSION-ID, answered elsewhere.
+REPLY was the answer."
   (opencode--with-session-buffer session-id
     (when-let* ((perm (seq-find (lambda (perm) (equal request-id (plist-get perm :id)))
                                 opencode-session-pending-permission)))

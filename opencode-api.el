@@ -211,7 +211,7 @@ may start with the options of `opencode-api--expand'."
             `(defmacro ,(intern (format "opencode-api-%s" (car endpoint)))
                  (,@(when has-args '(args)) ,@(when has-data '(data))
                   return-var &rest body)
-               ,(format "Wrapper for opencode %s endpoint." path)
+               ,(format "Wrapper for the opencode endpoint at:\n%s" path)
                (declare (indent ,(cond ((and has-args has-data) 3)
                                        ((or has-args has-data) 2)
                                        (t 'defun))))

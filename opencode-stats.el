@@ -256,9 +256,9 @@ If any fail, THEN is called with the error message of one instead."
 
 (defun opencode-stats--fetch-pages (path stop then fail)
   "Call THEN with the items of PATH's pages until one STOP is true of.
-PATH must already have a query string, with any order last.  STOP is called with each page's
-items, and its items are included.  Call FAIL with the error message if a
-request fails."
+PATH must already have a query string, with any order last.  STOP is called with
+each page's items, and its items are included.  Call FAIL with the error message
+if a request fails."
   (let (pages)
     (cl-labels ((fetch (cursor)
                   (opencode-api--request

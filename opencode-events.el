@@ -299,7 +299,7 @@ INTERRUPTED means it was interrupted rather than finishing on its own."
                                 (format "%S failed: %s" data (error-message-string err)))))))))
 
 (defun opencode--directory-cache-updated (slot directory)
-  "Refetch SLOT of `opencode--directory-fetchers' for DIRECTORY if it was downloaded."
+  "Refetch SLOT of `opencode--directory-fetchers' for DIRECTORY if downloaded."
   (when (opencode--directory-cache-entry slot directory)
     (opencode--download-for-directory slot directory t)))
 

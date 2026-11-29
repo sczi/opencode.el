@@ -126,7 +126,7 @@ request fails."
       (funcall callback))))
 
 (defun opencode--fetch-agents (callback &optional else)
-  "Fetch available agents from server for `default-directory', excluding hidden ones.
+  "Fetch agents from server for `default-directory', excluding hidden ones.
 Run CALLBACK once fetched.  Call ELSE with the error message if given and the
 request fails."
   (opencode-api-agents agents
@@ -394,7 +394,7 @@ sent instead, which can't be done for a directory."
 
 (defun opencode-add-file (&optional file prompt-directories)
   "Add a FILE to context, or prompt for file in current project.
-With a prefix argument (PROMPT-DIRECTORIES), show project directories instead of files."
+With a prefix argument (PROMPT-DIRECTORIES), show directories instead of files."
   (interactive (list nil current-prefix-arg))
   (with-last-opencode-session
    (let* ((project (project-current t))

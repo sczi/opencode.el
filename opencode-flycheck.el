@@ -14,6 +14,21 @@
 (require 'flycheck nil t)
 (require 'opencode)
 
+;; Flycheck is optional, so declare what we use to compile cleanly without it.
+(defvar flycheck-current-errors)
+(defvar flycheck-mode)
+;; Struct accessors, which check-declare can't find, so only check the file.
+(declare-function flycheck-error-filename "flycheck" (err) t)
+(declare-function flycheck-error-line "flycheck" (err) t)
+(declare-function flycheck-error-column "flycheck" (err) t)
+(declare-function flycheck-error-level "flycheck" (err) t)
+(declare-function flycheck-error-format "flycheck" (err &optional with-file-name))
+(declare-function flycheck-overlay-errors-at "flycheck" (pos))
+(declare-function flycheck-mode "flycheck" (&optional arg))
+(declare-function flycheck-running-p "flycheck" ())
+(declare-function flycheck-stop "flycheck" ())
+(declare-function flycheck-buffer "flycheck" ())
+
 (defun opencode--flycheck-report-diagnostics (file base-directory errors)
   "Return formatted Flycheck ERRORS for FILE relative to BASE-DIRECTORY."
   (when errors

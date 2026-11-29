@@ -655,6 +655,8 @@ from a session buffer whatever languages the project uses."
         (append result '(:exclusive no))))))
 
 (declare-function capf-autosuggest-mode "capf-autosuggest")
+(declare-function opencode--session-window-change "opencode")
+(declare-function opencode--session-focus-change "opencode")
 
 (defvar-local opencode--project-has-elisp 'unknown
   "Whether the session's project has Emacs Lisp files, or `unknown'.")
@@ -722,6 +724,13 @@ from a session buffer whatever languages the project uses."
               (when (bound-and-true-p capf-autosuggest-mode)
                 (capf-autosuggest-mode -1)))
             100 t)
+  ;; Clear alerts and show pending prompts on visiting the session.  Buffer
+  ;; locally these run only for windows showing it, including when it's
+  ;; replaced in one, which is when it's left.
+  (add-hook 'window-selection-change-functions #'opencode--session-window-change nil t)
+  (add-hook 'window-buffer-change-functions #'opencode--session-window-change nil t)
+  ;; Focus has no buffer-local hook; adding the same function again is a no-op.
+  (add-function :after after-focus-change-function #'opencode--session-focus-change)
   (setq-local imenu-create-index-function #'opencode--imenu-create-index
               imenu-auto-rescan t
               imenu-auto-rescan-maxout most-positive-fixnum)

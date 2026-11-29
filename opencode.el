@@ -163,38 +163,49 @@ With consult, \\`C-SPC' previews the session under point."
                                      sessions
                                      (format "No sessions in %s" default-directory))))))))
 
-(defun opencode--selection-change-hook (&optional frame)
-  "Hook to remove session for FRAME from the alerted sessions list when it's visited.
-Also prompts for pending questions or permissions if any.
-When switching frames this hook is also run for the frame that was
-deselected, so only act on the currently selected frame."
-  (when (or (null frame) (eq frame (selected-frame)))
-    (with-current-buffer (window-buffer (selected-window))
-      ;; Show a form put aside on returning to its session
-      (opencode-forms--window-selected (current-buffer))
-      (when opencode-session-id
-        (setq opencode-last-session-buffer (current-buffer))
-        (let ((key (lambda (session) (alist-get 'id session))))
-          (when (cl-member opencode-session-id opencode-alerted-sessions
-                           :key key :test #'string=)
-            (setq opencode-alerted-sessions
-                  (cl-delete opencode-session-id opencode-alerted-sessions
-                             :key key :test #'string=))
-            ;; Redraw from the cached sessions to clear its ✦ marker
-            (opencode--redraw-session-control-buffers)))
-        ;; Show pending forms when buffer becomes active
-        (opencode-forms--prompt-next)
-        ;; Handle pending permissions when buffer becomes active
-        (when opencode-session-pending-permission
-          (run-at-time 0 nil #'opencode--respond-permission))))))
+(defun opencode--session-visited ()
+  "Note that the current session buffer was visited.
+Remove it from the alerted sessions, and prompt for its pending forms or
+permissions, if any."
+  ;; Show a form put aside on returning to its session
+  (opencode-forms--window-selected (current-buffer))
+  (setq opencode-last-session-buffer (current-buffer))
+  (let ((key (lambda (session) (alist-get 'id session))))
+    (when (cl-member opencode-session-id opencode-alerted-sessions
+                     :key key :test #'string=)
+      (setq opencode-alerted-sessions
+            (cl-delete opencode-session-id opencode-alerted-sessions
+                       :key key :test #'string=))
+      ;; Redraw from the cached sessions to clear its ✦ marker
+      (opencode--redraw-session-control-buffers)))
+  (opencode-forms--prompt-next)
+  (when opencode-session-pending-permission
+    (run-at-time 0 nil #'opencode--respond-permission)))
 
-(add-hook 'window-selection-change-functions #'opencode--selection-change-hook)
-;; Opening a session in the selected window changes only its buffer
-(add-hook 'window-buffer-change-functions #'opencode--selection-change-hook)
+(defun opencode--session-window-change (window)
+  "Note that the current session buffer was selected or left in WINDOW.
+This is run buffer-locally from `window-selection-change-functions' and
+`window-buffer-change-functions', so only for windows showing a session,
+or that showed one until it was replaced."
+  (let ((selected (window-buffer (selected-window))))
+    (cond ((and (eq window (selected-window))
+                (eq selected (current-buffer)))
+           (when opencode-session-id
+             (opencode--session-visited)))
+          ;; Left for another buffer, not just another window showing this one
+          ((not (or (eq selected (current-buffer))
+                    (minibufferp selected)))
+           (opencode-forms--window-selected selected)))))
 
-;; Handles the case where the session buffer was already selected when the
-;; request arrived but Emacs did not have OS focus at the time.
-(add-function :after after-focus-change-function #'opencode--selection-change-hook)
+(defun opencode--session-focus-change ()
+  "Note a session visited when focus returns to a frame showing it.
+This handles a session that was already selected when a request arrived,
+but while Emacs didn't have OS focus."
+  (with-current-buffer (window-buffer (selected-window))
+    (when (and (derived-mode-p 'opencode-session-mode)
+               opencode-session-id
+               (frame-focus-state))
+      (opencode--session-visited))))
 
 ;;;###autoload
 (cl-defun opencode-new-session (&key title callback initial-prompt)

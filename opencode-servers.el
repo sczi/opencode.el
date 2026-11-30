@@ -421,10 +421,10 @@ runs in the current buffer, if it's still live, with the same
   "Mode listing the connections to opencode servers.")
 
 (with-eval-after-load 'evil
-  (declare-function evil-define-key* "evil-core")
-  (evil-define-key* 'normal opencode-connection-list-mode-map
-    "c" #'opencode-connect
-    "gr" #'opencode-list-connections))
+  (when (fboundp 'evil-define-key*)
+    (evil-define-key* 'normal opencode-connection-list-mode-map
+      "c" #'opencode-connect
+      "gr" #'opencode-list-connections)))
 
 (defun opencode--connection-status (connection)
   "Return a description of CONNECTION's status."

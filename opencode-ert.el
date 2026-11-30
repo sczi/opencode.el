@@ -100,8 +100,8 @@ With a prefix argument AT-POINT, only use the test at point."
 (with-eval-after-load 'ert
   (keymap-set ert-results-mode-map "o" #'opencode-fix-ert)
   (with-eval-after-load 'evil
-    (declare-function evil-define-key* "evil-core")
-    (evil-define-key* 'normal ert-results-mode-map "o" #'opencode-fix-ert)))
+    (when (fboundp 'evil-define-key*)
+      (evil-define-key* 'normal ert-results-mode-map "o" #'opencode-fix-ert))))
 
 (provide 'opencode-ert)
 ;;; opencode-ert.el ends here

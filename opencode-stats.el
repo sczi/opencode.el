@@ -1095,7 +1095,7 @@ The data's :sessions are the rows, `loading', or an error message."
   "Keymap whose bindings `opencode-stats--keys-help' shows.")
 
 (defvar evil-state)
-(declare-function evil-get-auxiliary-keymap "evil-core")
+(declare-function evil-get-auxiliary-keymap "ext:evil-core")
 
 (defun opencode-stats--keys-help ()
   "Return the help line of the stats buffer's keys."
@@ -1256,18 +1256,18 @@ stats to it.
   (add-hook 'window-size-change-functions #'opencode-stats--window-size-changed nil t))
 
 (with-eval-after-load 'evil
-  (declare-function evil-define-key* "evil-core")
-  (evil-define-key* 'normal opencode-stats-mode-map
-    "w" #'opencode-stats-week
-    "m" #'opencode-stats-month
-    "y" #'opencode-stats-year
-    "a" #'opencode-stats-all
-    "D" #'opencode-stats-days
-    "p" #'opencode-stats-toggle-project
-    "t" #'opencode-stats-cycle-metric
-    "l" #'opencode-stats-back
-    "gr" #'revert-buffer
-    "q" #'quit-window))
+  (when (fboundp 'evil-define-key*)
+    (evil-define-key* 'normal opencode-stats-mode-map
+      "w" #'opencode-stats-week
+      "m" #'opencode-stats-month
+      "y" #'opencode-stats-year
+      "a" #'opencode-stats-all
+      "D" #'opencode-stats-days
+      "p" #'opencode-stats-toggle-project
+      "t" #'opencode-stats-cycle-metric
+      "l" #'opencode-stats-back
+      "gr" #'revert-buffer
+      "q" #'quit-window)))
 
 (defun opencode-stats--buffer (connection)
   "Return the stats buffer of CONNECTION's server, creating it if needed."

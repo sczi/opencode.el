@@ -80,13 +80,13 @@
     "@" 'opencode-add-mention))
 
 (with-eval-after-load 'evil
-  (declare-function evil-define-key* "evil-core")
-  (evil-define-key* 'insert opencode-session-mode-map
-    "@" 'opencode-add-mention
-    "/" 'opencode-insert-slash-command)
-  (evil-define-key* 'normal opencode-session-mode-map
-    (kbd "RET") 'opencode-send-input
-    (kbd "C-<return>") 'opencode-queue-input))
+  (when (fboundp 'evil-define-key*)
+    (evil-define-key* 'insert opencode-session-mode-map
+      "@" 'opencode-add-mention
+      "/" 'opencode-insert-slash-command)
+    (evil-define-key* 'normal opencode-session-mode-map
+      (kbd "RET") 'opencode-send-input
+      (kbd "C-<return>") 'opencode-queue-input)))
 
 (defvar-local opencode-session-pending-permission nil
   "Pending permission requests for this session buffer, as a list of plists.
@@ -600,9 +600,9 @@ are marked with ✦."
     (remq (current-buffer) (project-buffers project))))
 
 (defvar eglot--servers-by-project)
-(declare-function eglot--current-project "eglot")
-(declare-function eglot--capabilities "eglot" t t)
-(declare-function eglot--request "eglot")
+(declare-function eglot--current-project "ext:eglot")
+(declare-function eglot--capabilities "ext:eglot" t t)
+(declare-function eglot--request "ext:eglot")
 
 (defun opencode--eglot-workspace-symbols (prefix)
   "Return names of symbols matching PREFIX from the project's Eglot servers.
@@ -655,7 +655,7 @@ from a session buffer whatever languages the project uses."
                (unless (eq names 'missing) names)))
             :exclusive 'no))))
 
-(declare-function slime--completion-at-point "slime")
+(declare-function slime--completion-at-point "ext:slime")
 
 (defun opencode--slime-capf ()
   "Complete the symbol at point from the connected SLIME Lisp."
@@ -673,7 +673,7 @@ from a session buffer whatever languages the project uses."
           result
         (append result '(:exclusive no))))))
 
-(declare-function capf-autosuggest-mode "capf-autosuggest")
+(declare-function capf-autosuggest-mode "ext:capf-autosuggest")
 (declare-function opencode--session-window-change "opencode")
 (declare-function opencode--session-focus-change "opencode")
 

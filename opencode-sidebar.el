@@ -1300,10 +1300,10 @@ It's followed while the command runs."
   "q" #'opencode-sidebar-toggle)
 
 (with-eval-after-load 'evil
-  (declare-function evil-define-key* "evil-core")
-  (evil-define-key* 'normal opencode-sidebar-mode-map
-    "gr" #'opencode-sidebar-refresh
-    "q" #'opencode-sidebar-toggle))
+  (when (fboundp 'evil-define-key*)
+    (evil-define-key* 'normal opencode-sidebar-mode-map
+      "gr" #'opencode-sidebar-refresh
+      "q" #'opencode-sidebar-toggle)))
 
 (define-derived-mode opencode-sidebar-mode magit-section-mode "OpenCode Sidebar"
   "Major mode of the opencode session sidebar."

@@ -273,7 +273,7 @@ whatever you have =newline= bound to to write multiline prompts.
 - configure how your custom MCP and tools are displayed with =opencode-tool-formatters=
 - I use with [[https://github.com/sczi/eval-elisp-mcp][eval-elisp-mcp]] when developing in elisp.
 - For python development integrated with opencode.el, with features like AI
-    autodebugging exceptions, check out [[https://codeberg.org/sczi/swanky-python/][Swanky Python]]
+    autodebugging exceptions, check out [[https://github.com/sczi/swanky-python/][Swanky Python]]
 
 * Notifications
 :PROPERTIES:
@@ -518,7 +518,7 @@ myself.
   development.
 - Python development
 
-  [[https://codeberg.org/sczi/swanky-python/][Swanky Python]] has similar hooks and integrations with opencode.el for python
+  [[https://github.com/sczi/swanky-python/][Swanky Python]] has similar hooks and integrations with opencode.el for python
   development.
 ** Other stuff I use rarely
 - Subagents and background jobs

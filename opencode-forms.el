@@ -540,7 +540,7 @@ If it has a session without a buffer, open it so the form gets shown."
             (opencode--alert-session session)
             (opencode-open-session session))))))))
 
-(defun opencode--fetch-pending-forms (session-id)
+(defun opencode-fetch-pending-forms (session-id)
   "Queue the pending forms of SESSION-ID and those not tied to a session.
 Events are lost when not connected, so this is the only way to see them."
   (opencode-api-session-forms (session-id)
@@ -552,7 +552,7 @@ Events are lost when not connected, so this is the only way to see them."
       (when (equal (alist-get 'sessionID form) "global")
         (opencode--form-request form)))))
 
-(add-hook 'opencode-session-loaded-functions #'opencode--fetch-pending-forms)
+(add-hook 'opencode-session-loaded-functions #'opencode-fetch-pending-forms)
 
 (defun opencode--form-settled (form-id)
   "Forget FORM-ID, which was answered or cancelled, and close its menu if open.

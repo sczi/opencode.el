@@ -384,7 +384,7 @@ selected."
   "Set KEY of the current session buffer's sidebar data to VALUE, and redraw.
 For the fetchers of sections, see `opencode-sidebar-define-section'."
   (setq opencode-sidebar--data (plist-put opencode-sidebar--data key value))
-  (opencode-sidebar--schedule-redraw))
+  (opencode-sidebar-schedule-redraw))
 
 (defun opencode-sidebar--test-file-p (path)
   "Return non-nil if PATH is a test file, per `opencode-sidebar-test-file-regexp'.
@@ -534,7 +534,7 @@ For when `opencode-sidebar' is changed."
 KEYS of its data that the change made stale are refetched."
   (cond (keys (apply #'opencode-sidebar--invalidate (current-buffer) keys))
         ((opencode-sidebar--shown-p (current-buffer))
-         (opencode-sidebar--schedule-redraw))))
+         (opencode-sidebar-schedule-redraw))))
 
 (defun opencode-sidebar-session-moved ()
   "Update the sidebars for the current session buffer moving to another directory.
@@ -564,14 +564,14 @@ A job may be of a subagent of a session, at any depth, so they're all
 refetched rather than finding which sessions it's of."
   (opencode-sidebar--invalidate-all :jobs))
 
-(defun opencode-sidebar--session-loaded (_session-id)
+(defun opencode-sidebar-session-loaded (_session-id)
   "Refetch the current session buffer's sidebar data, as it's been (re)loaded.
 For `opencode-session-loaded-functions'.  It's forgotten first, as it
 may be another session's."
   (setq opencode-sidebar--data nil)
   (opencode-sidebar--invalidate (current-buffer)))
 
-(add-hook 'opencode-session-loaded-functions #'opencode-sidebar--session-loaded)
+(add-hook 'opencode-session-loaded-functions #'opencode-sidebar-session-loaded)
 
 (defun opencode-sidebar--point-moved ()
   "Redraw the sidebar if point moved onto another step of the session.
@@ -594,11 +594,11 @@ or the session is killed; adding them again is a no-op."
 (add-hook 'opencode-session-mode-hook #'opencode-sidebar--session-setup)
 
 ;; for the share of the 5h budget in the cost
-(add-hook 'opencode-claude-plan-tier-hook #'opencode-sidebar--schedule-redraw)
+(add-hook 'opencode-claude-plan-tier-hook #'opencode-sidebar-schedule-redraw)
 
 ;;; Drawing
 
-(defun opencode-sidebar--schedule-redraw ()
+(defun opencode-sidebar-schedule-redraw ()
   "Redraw the visible sidebars soon, once for a burst of changes."
   (unless (timerp opencode-sidebar--timer)
     (setq opencode-sidebar--timer

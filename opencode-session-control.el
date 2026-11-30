@@ -242,13 +242,13 @@ An alias of a model family, such as opus, uses the family's newest model."
 (defvar opencode-claude-plan-tier-hook nil
   "Hook run when the Claude plan found by `opencode--fetch-claude-plan-tier'.")
 
-(defun opencode--redraw-all-session-control-buffers ()
+(defun opencode-redraw-all-session-control-buffers ()
   "Redraw the session control buffers of every connection."
   (dolist (connection opencode-connections)
     (let ((opencode--dispatching-connection connection))
       (opencode--redraw-session-control-buffers))))
 
-(add-hook 'opencode-claude-plan-tier-hook #'opencode--redraw-all-session-control-buffers)
+(add-hook 'opencode-claude-plan-tier-hook #'opencode-redraw-all-session-control-buffers)
 
 (defun opencode--fetch-claude-plan-tier ()
   "Find the Claude plan, once, then run `opencode-claude-plan-tier-hook'."

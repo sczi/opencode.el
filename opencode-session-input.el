@@ -787,7 +787,7 @@ It's replayed if it's been delivered, else fetched once it's loaded."
   (setq opencode--queued-inputs (seq-remove #'opencode--queued-id
                                             opencode--queued-inputs)))
 
-(defun opencode--fetch-queued-inputs (session-id)
+(defun opencode-fetch-queued-inputs (session-id)
   "Show SESSION-ID's queued input that's still to be delivered.
 Events are lost when not connected, so this is the only way to see it."
   (opencode-api-session-inbox (session-id)
@@ -796,7 +796,7 @@ Events are lost when not connected, so this is the only way to see it."
       (dolist (item items)
         (opencode--add-queued-input (alist-get 'id item) item)))))
 
-(add-hook 'opencode-session-loaded-functions #'opencode--fetch-queued-inputs)
+(add-hook 'opencode-session-loaded-functions #'opencode-fetch-queued-inputs)
 
 (defun opencode--steering-p (string)
   "Return non-nil if input STRING sent now steers the running turn.

@@ -250,59 +250,44 @@ If INITIAL-PROMPT is given, it is sent after CALLBACK is called."
                         (comint-send-input)))))))))
 
 ;;;###autoload
-(cl-defun opencode-run-prompt (prompt marker &key directory agent model title
-                                      callback on-delta on-done on-error)
-  "Run PROMPT in a temporary session, streaming the answer in at MARKER.
+(cl-defun opencode-run-prompt (prompt &key directory agent model title
+                                      callback on-done on-error)
+  "Run PROMPT in a temporary session, and call ON-DONE with the answer.
 This is for use by other packages.  It returns immediately, connecting to
 opencode first if needed.  The session isn't displayed, and is deleted once
-it's done.  MARKER itself isn't changed.
+it's done.
 
-\"Thinking…\" is inserted at MARKER until the first text arrives, and deleted
-then, or when the run ends without any.
+The answer is the last text the model writes, without reasoning, tool calls,
+or text from before them, and is empty if there's none.  Requests for
+permission and questions are rejected, and the model continues without them.
 
-Only the text of the answer is inserted, not reasoning or tool calls.  When
-the model writes text, calls tools, then writes more, each text replaces the
-one before, so only the last remains.  Requests for permission and questions
-are rejected, and the model continues without them.  If MARKER's buffer is
-killed the session is cancelled, and no more functions are called.
-
-DIRECTORY is where to run, by default that of MARKER's buffer.  AGENT is the
-id of an agent, by default the one new sessions use.  MODEL is an alist of
+DIRECTORY is where to run, by default `default-directory'.  AGENT is the id of
+an agent, by default the one new sessions use.  MODEL is an alist of
 `providerID' and `id', and optionally `variant', by default the agent's.
 TITLE is the session's title while it exists.
 
-These are called in MARKER's buffer: CALLBACK with the session's id once it's
-created, before PROMPT is sent, ON-DELTA with each piece of text after it's
-inserted, ON-DONE with the final text, and ON-ERROR with an error message if
-it fails, which by default is shown with `message'.  Text inserted before it
-failed is kept.
+CALLBACK is called with the session's id once it's created, before PROMPT is
+sent, and ON-ERROR with an error message if it fails, which by default is shown
+with `message'.  These and ON-DONE can be called in any buffer.
 
 Return a run, which can be passed to `opencode-cancel-run' to cancel it, also
-while it's still connecting.  Signal an error if it can't start connecting."
-  (unless (buffer-live-p (marker-buffer marker))
-    (error "Marker doesn't point into a live buffer"))
-  (with-current-buffer (marker-buffer marker)
-    (let* ((directory (file-name-as-directory
-                       (expand-file-name (or directory default-directory))))
-           (default-directory directory)
-           (run (opencode-run--create marker directory :on-delta on-delta
-                                      :on-done on-done :on-error on-error))
-           connecting)
-      (unwind-protect
-          (progn
-            (opencode-autoconnect
-             (lambda ()
-               ;; It may have been cancelled while connecting
-               (unless (opencode-run-finished run)
-                 (setf (opencode-run-connection run) (opencode--conn))
-                 (opencode--create-run-session run prompt agent model title callback)))
-             nil nil
-             (lambda (error-msg) (opencode-run--fail run error-msg)))
-            (setq connecting t))
-        ;; The caller gets the error instead of a run
-        (unless connecting
-          (opencode-cancel-run run)))
-      run)))
+while it's still connecting.  Signal an error if it can't start connecting.
+If the current buffer is killed while it's connecting, PROMPT isn't sent and
+none of the functions are called."
+  (let* ((directory (file-name-as-directory
+                     (expand-file-name (or directory default-directory))))
+         (default-directory directory)
+         (run (opencode-run--make :directory directory
+                                  :on-done on-done :on-error on-error)))
+    (opencode-autoconnect
+     (lambda ()
+       ;; It may have been cancelled while connecting
+       (unless (opencode-run-finished run)
+         (setf (opencode-run-connection run) (opencode--conn))
+         (opencode--create-run-session run prompt agent model title callback)))
+     nil nil
+     (lambda (error-msg) (opencode-run--fail run error-msg)))
+    run))
 
 (defun opencode--create-run-session (run prompt agent model title callback)
   "Create the session of RUN on its connection, the current one, and start it.
@@ -320,8 +305,7 @@ PROMPT, AGENT, MODEL, TITLE and CALLBACK are as for `opencode-run-prompt'."
         (opencode-run--fail
          run (format "%s isn't on the host of opencode server %s"
                      directory (opencode-connection-name (opencode--conn))))
-      ;; The session has to be deleted even if the target buffer is killed
-      ;; before it's created
+      ;; The response has to be handled even if the current buffer is killed
       (with-current-buffer (opencode--events-buffer)
         (let ((default-directory directory))
           (opencode-api-create-session

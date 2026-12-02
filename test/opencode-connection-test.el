@@ -154,8 +154,7 @@
             (kill-buffer buffer)))))))
 
 (ert-deftest opencode-run-prompt-connecting-test ()
-  "A run can be cancelled while connecting, and fails if connecting does.
-Its placeholder and kill hook are removed, also when it can't start connecting."
+  "A run can be cancelled while connecting, and fails if connecting does."
   (let (on-connect on-failure created failures)
     (cl-letf (((symbol-function 'opencode-autoconnect)
                (lambda (connect &optional _connection _no-start failure)
@@ -163,58 +162,39 @@ Its placeholder and kill hook are removed, also when it can't start connecting."
                        on-failure failure)))
               ((symbol-function 'opencode--create-run-session)
                (lambda (&rest _) (setq created t))))
-      (with-temp-buffer
-        (let* ((opencode-default-connection (opencode--make-connection :name 'test))
-               (hooks kill-buffer-hook)
-               (run (lambda ()
-                      (opencode-run-prompt "Hi" (point-marker)
-                                           :on-error (lambda (msg) (push msg failures))))))
-          ;; cancelled
-          (let ((handle (funcall run)))
-            (should-not (equal hooks kill-buffer-hook))
-            (should (equal "Thinking…" (buffer-string)))
-            (opencode-cancel-run handle)
-            (should (equal "" (buffer-string)))
-            (should (equal hooks kill-buffer-hook))
-            (funcall on-connect)
-            (funcall on-failure "Too late")
-            (should-not (or created failures)))
-          ;; connecting fails
-          (funcall run)
-          (funcall on-failure "No server")
-          (should (equal "" (buffer-string)))
-          (should (equal '("No server") failures))
-          (should (equal hooks kill-buffer-hook))
-          ;; it can't start connecting
-          (cl-letf (((symbol-function 'opencode-autoconnect)
-                     (lambda (&rest _) (user-error "Still connecting"))))
-            (should-error (funcall run) :type 'user-error))
-          (should (equal "" (buffer-string)))
-          (should (equal '("No server") failures))
-          (should (equal hooks kill-buffer-hook))
-          ;; it connects
-          (funcall run)
-          (funcall on-connect)
-          (should created))))))
+      (let* ((opencode-default-connection (opencode--make-connection :name 'test))
+             (run (lambda ()
+                    (opencode-run-prompt
+                     "Hi" :on-error (lambda (msg) (push msg failures))))))
+        ;; cancelled
+        (opencode-cancel-run (funcall run))
+        (funcall on-connect)
+        (funcall on-failure "Too late")
+        (should-not (or created failures))
+        ;; connecting fails
+        (funcall run)
+        (funcall on-failure "No server")
+        (should (equal '("No server") failures))
+        ;; it connects
+        (funcall run)
+        (funcall on-connect)
+        (should created)))))
 
 (ert-deftest opencode-run-disconnected-error-test ()
   "All runs of a lost connection fail, even if their error functions signal."
   (let ((connection (opencode--make-connection :name 'test))
         (opencode-run--sessions (make-hash-table :test 'equal))
         failed)
-    (with-temp-buffer
-      (dolist (id '("ses_1" "ses_2"))
-        (let ((run (opencode-run--create (point-marker) default-directory
-                                         :on-error (lambda (_msg)
-                                                     (push id failed)
-                                                     (error "Broken callback")))))
-          ;; Without a session id there's no session to delete
-          (setf (opencode-run-connection run) connection)
-          (puthash id run opencode-run--sessions)))
-      (opencode-run--disconnected connection)
-      (should (equal '("ses_1" "ses_2") (sort failed #'string<)))
-      (should (equal "" (buffer-string)))
-      (should (hash-table-empty-p opencode-run--sessions)))))
+    (dolist (id '("ses_1" "ses_2"))
+      ;; Without a session id there's no session to delete
+      (puthash id (opencode-run--make :connection connection
+                                      :on-error (lambda (_msg)
+                                                  (push id failed)
+                                                  (error "Broken callback")))
+               opencode-run--sessions))
+    (opencode-run--disconnected connection)
+    (should (equal '("ses_1" "ses_2") (sort failed #'string<)))
+    (should (hash-table-empty-p opencode-run--sessions))))
 
 (ert-deftest opencode-connection-list-test ()
   "The connection list shows each connection, and marks the default."

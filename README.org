@@ -256,7 +256,13 @@ whatever you have =newline= bound to to write multiline prompts.
 (opencode-run-prompt "Summarize this project"
                      :on-done (lambda (text) (message "%s" text)))
     #+end_src
-    It returns a run, which =opencode-cancel-run= cancels.
+    It returns a run, which =opencode-cancel-run= cancels. Images and other files
+    can be attached with =:files=, as file names or =(data . BYTES)=:
+    #+begin_src elisp
+(opencode-run-prompt "What's wrong with this layout?"
+                     :files (list "mockup.png" (cons 'data png-bytes))
+                     :on-done (lambda (text) (message "%s" text)))
+    #+end_src
 - =opencode-new-worktree= creates a new worktree and starts a session in it.
 
     When run from inside a session, it will create a new worktree and move the

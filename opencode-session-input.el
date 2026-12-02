@@ -272,23 +272,30 @@ Unless it already was downloaded, or FORCE."
           (insert "/" command " ")))
     (call-interactively #'self-insert-command)))
 
+(defconst opencode--attachable-check-size (* 1024 1024)
+  "How many bytes of an attachment to check for whether it can be sent.")
+
+(defun opencode--attachable-bytes-p (bytes)
+  "Return non-nil if the model can be sent a file starting with BYTES.
+The server silently drops all but text, PDFs and some images."
+  (or (string-match-p "\\`\\(?:\x89PNG\\|\xff\xd8\xff\\|GIF8\\|BM\\|%PDF-\\|RIFF[^z-a]\\{4\\}WEBP\\)"
+                      bytes)
+      (and (not (string-search "\0" bytes))
+           (not (memq 'eight-bit
+                      (find-charset-string
+                       (decode-coding-string
+                        ;; the size limit can cut the last character in half
+                        (replace-regexp-in-string "[\xc0-\xff][\x80-\xbf]*\\'" "" bytes)
+                        'utf-8 t)))))))
+
 (defun opencode--attachable-file-p (file)
-  "Return non-nil if the model can be sent FILE.
-The server silently drops all but directories, text, PDFs and some images."
+  "Return non-nil if the model can be sent FILE, which can be a directory."
   (or (file-directory-p file)
-      (let ((bytes (with-temp-buffer
-                     (set-buffer-multibyte nil)
-                     (insert-file-contents-literally file nil 0 (* 1024 1024))
-                     (buffer-string))))
-        (or (string-match-p "\\`\\(?:\x89PNG\\|\xff\xd8\xff\\|GIF8\\|BM\\|%PDF-\\|RIFF[^z-a]\\{4\\}WEBP\\)"
-                            bytes)
-            (and (not (string-search "\0" bytes))
-                 (not (memq 'eight-bit
-                            (find-charset-string
-                             (decode-coding-string
-                              ;; the size limit can cut the last character in half
-                              (replace-regexp-in-string "[\xc0-\xff][\x80-\xbf]*\\'" "" bytes)
-                              'utf-8 t)))))))))
+      (opencode--attachable-bytes-p
+       (with-temp-buffer
+         (set-buffer-multibyte nil)
+         (insert-file-contents-literally file nil 0 opencode--attachable-check-size)
+         (buffer-string)))))
 
 (defun opencode--insert-label (name part)
   "Insert a label showing NAME that sends PART with the prompt.
@@ -319,6 +326,10 @@ PARTS are those of the labels in the input, which TEXT shows as code."
           ;; a label yanked twice shares its part
           (delete-dups (nreverse parts)))))
 
+(defun opencode--data-uri (bytes)
+  "Return a data URI of BYTES, whose type the server detects from them."
+  (concat "data:application/octet-stream;base64," (base64-encode-string bytes t)))
+
 (defun opencode--file-attachment (file name)
   "Return a label part attaching FILE as NAME.
 If FILE isn't on the current connection's server's host, its contents are
@@ -329,14 +340,37 @@ sent instead, which can't be done for a directory."
                        (when (file-directory-p file)
                          (user-error "Can't attach %s, it's not on the host of opencode server %s"
                                      file (opencode-connection-name (opencode--conn))))
-                       ;; The server detects the type from the contents
-                       (concat "data:application/octet-stream;base64,"
-                               (with-temp-buffer
-                                 (set-buffer-multibyte nil)
-                                 (insert-file-contents-literally file)
-                                 (base64-encode-region (point-min) (point-max) t)
-                                 (buffer-string)))))
+                       (opencode--data-uri
+                        (with-temp-buffer
+                          (set-buffer-multibyte nil)
+                          (insert-file-contents-literally file)
+                          (buffer-string)))))
              (name . ,name))))
+
+(defun opencode--prompt-file-parts (files)
+  "Return the label parts attaching FILES, as given to `opencode-run-prompt'.
+Signal an error if one can't be attached."
+  (seq-map-indexed
+   (lambda (file index)
+     (pcase file
+       ((pred stringp)
+        (let ((file (expand-file-name file)))
+          (unless (opencode--attachable-file-p file)
+            (user-error "Can't attach %s: unsupported file type" file))
+          (opencode--file-attachment
+           file (file-name-nondirectory (directory-file-name file)))))
+       (`(data . ,(and (pred stringp) bytes))
+        (let ((name (format "attachment-%d" (1+ index))))
+          (when (multibyte-string-p bytes)
+            (user-error "Can't attach %s: its data isn't a unibyte string" name))
+          (unless (opencode--attachable-bytes-p
+                   (substring bytes 0 (min (length bytes)
+                                           opencode--attachable-check-size)))
+            (user-error "Can't attach %s: unsupported file type" name))
+          `(files . ((uri . ,(opencode--data-uri bytes))
+                     (name . ,name)))))
+       (_ (user-error "Can't attach %S: not a file name or (data . BYTES)" file))))
+   files))
 
 (defun opencode--text-attachment (text name)
   "Return a label part attaching TEXT as NAME."

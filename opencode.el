@@ -250,7 +250,7 @@ If INITIAL-PROMPT is given, it is sent after CALLBACK is called."
                         (comint-send-input)))))))))
 
 ;;;###autoload
-(cl-defun opencode-run-prompt (prompt &key directory agent model title
+(cl-defun opencode-run-prompt (prompt &key files directory agent model title
                                       callback on-done on-error)
   "Run PROMPT in a temporary session, and call ON-DONE with the answer.
 This is for use by other packages.  It returns immediately, connecting to
@@ -260,6 +260,12 @@ it's done.
 The answer is the last text the model writes, without reasoning, tool calls,
 or text from before them, and is empty if there's none.  Requests for
 permission and questions are rejected, and the model continues without them.
+
+FILES is a list of images, PDFs, text files or directories to attach.  Each is a
+file name, relative to DIRECTORY, or (data . BYTES) with the contents of a file
+as a unibyte string.  Files are only read once connected, so they have to exist
+until ON-DONE or ON-ERROR is called.  If the model doesn't support images, it's
+told so in place of them, and that isn't an error.
 
 DIRECTORY is where to run, by default `default-directory'.  AGENT is the id of
 an agent, by default the one new sessions use.  MODEL is an alist of
@@ -284,14 +290,15 @@ none of the functions are called."
        ;; It may have been cancelled while connecting
        (unless (opencode-run-finished run)
          (setf (opencode-run-connection run) (opencode--conn))
-         (opencode--create-run-session run prompt agent model title callback)))
+         (opencode--create-run-session run prompt files agent model title callback)))
      nil nil
      (lambda (error-msg) (opencode-run--fail run error-msg)))
     run))
 
-(defun opencode--create-run-session (run prompt agent model title callback)
+(defun opencode--create-run-session (run prompt files agent model title callback)
   "Create the session of RUN on its connection, the current one, and start it.
-PROMPT, AGENT, MODEL, TITLE and CALLBACK are as for `opencode-run-prompt'."
+PROMPT, FILES, AGENT, MODEL, TITLE and CALLBACK are as for
+`opencode-run-prompt'."
   (let* ((directory (opencode-run-directory run))
          (agents (opencode--inherited-agents))
          (agent-info (if agent
@@ -300,11 +307,18 @@ PROMPT, AGENT, MODEL, TITLE and CALLBACK are as for `opencode-run-prompt'."
                        (opencode--default-agent agents)))
          (agent (or agent (alist-get 'id agent-info)))
          (model (or model (alist-get 'model agent-info)))
-         (server-directory (opencode--to-server-path directory)))
-    (if (not server-directory)
-        (opencode-run--fail
-         run (format "%s isn't on the host of opencode server %s"
-                     directory (opencode-connection-name (opencode--conn))))
+         (server-directory (opencode--to-server-path directory))
+         (body (condition-case err
+                   (if server-directory
+                       (let ((default-directory directory))
+                         (opencode--prompt-body
+                          prompt (opencode--prompt-file-parts files)))
+                     (user-error "%s isn't on the host of opencode server %s"
+                                 directory
+                                 (opencode-connection-name (opencode--conn))))
+                 (error (opencode-run--fail run (error-message-string err))
+                        nil))))
+    (when body
       ;; The response has to be handled even if the current buffer is killed
       (with-current-buffer (opencode--events-buffer)
         (let ((default-directory directory))
@@ -317,7 +331,7 @@ PROMPT, AGENT, MODEL, TITLE and CALLBACK are as for `opencode-run-prompt'."
               session
             :else (lambda (error-msg) (opencode-run--fail run error-msg))
             (opencode-run--start run (alist-get 'id session)
-                                 prompt callback)))))))
+                                 body callback)))))))
 
 (defun opencode-toggle-mcp ()
   "Completing read to select an MCP to toggle."

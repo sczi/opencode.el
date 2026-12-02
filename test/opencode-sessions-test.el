@@ -1738,6 +1738,27 @@ Switching agent always records a message, and each switch is a round trip."
                      (agents . ,(vector (cdr agent))))
                    (opencode--prompt-body "hi" (list file agent text))))))
 
+(ert-deftest opencode-session-prompt-file-parts-test ()
+  "File names and data are attached, unless the server would drop them."
+  (let* ((directory (file-name-as-directory (make-temp-file "opencode-test" t)))
+         (default-directory directory)
+         (png "\x89PNG\r\n\x1a\n\0\0"))
+    (unwind-protect
+        (progn
+          (write-region "text" nil "a b.txt" nil 'silent)
+          (write-region "binary\0data" nil "binary" nil 'silent)
+          (should-not (opencode--prompt-file-parts nil))
+          (should (equal `((files . ((uri . ,(concat "file://" directory "a%20b.txt"))
+                                     (name . "a b.txt")))
+                           (files . ((uri . ,(concat "data:application/octet-stream;base64,"
+                                                     (base64-encode-string png t)))
+                                     (name . "attachment-2"))))
+                         (opencode--prompt-file-parts `("a b.txt" (data . ,png)))))
+          (dolist (file '("binary" (data . "binary\0data") (data . "é") (data) nil))
+            (should-error (opencode--prompt-file-parts (list file)) :type 'user-error))
+          (should-error (opencode--prompt-file-parts '("missing.png")) :type 'file-error))
+      (delete-directory directory t))))
+
 (ert-deftest opencode-session-attachable-file-test ()
   "Files that look like binaries the server would silently drop can't be attached."
   (let ((file (make-temp-file "opencode-test")))

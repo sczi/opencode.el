@@ -47,8 +47,9 @@ Without any feedback a rejection would end its turn.")
   "What the model is told when a run cancels a question.
 Without any feedback cancelling it would end its turn.")
 
-(defun opencode-run--start (run session-id prompt callback)
-  "Send PROMPT to SESSION-ID, just created for RUN, after calling CALLBACK with it."
+(defun opencode-run--start (run session-id body callback)
+  "Start RUN in SESSION-ID, just created for it, after calling CALLBACK with it.
+BODY is that of the prompt request."
   (setf (opencode-run-session-id run) session-id)
   (puthash session-id run opencode-run--sessions)
   (if (opencode-run-finished run)
@@ -61,7 +62,7 @@ Without any feedback cancelling it would end its turn.")
     ;; CALLBACK may have cancelled it
     (unless (opencode-run-finished run)
       (opencode-api-session-prompt (session-id)
-          `((text . ,prompt))
+          body
           _inbox-item
         :else (lambda (error-msg) (opencode-run--fail run error-msg))))))
 

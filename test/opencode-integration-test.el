@@ -1160,17 +1160,25 @@ session.  x cancels them, and they're no longer shown."
   "`opencode-run-prompt' passes on the last text of a temporary session.
 Permissions and questions are rejected, also those of subagents, and the model
 continues.  The session is deleted when it's done, fails, or is cancelled.
-Losing the connection is a failure."
+Losing the connection is a failure.  Files are attached, and it fails without
+creating a session if they can't be."
   (opencode-test-with-server
-    (let* ((directory (opencode-test-make-project
-                       '(("opencode.json"
-                          . "{\"permissions\": [{\"action\": \"shell\", \"resource\": \"*\", \"effect\": \"ask\"}]}"))))
+    (let* ((png (base64-decode-string
+                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="))
+           (directory (opencode-test-make-project
+                       `(("opencode.json"
+                          . ,(json-encode
+                              '((permissions . [((action . "shell") (resource . "*") (effect . "ask"))])
+                                (providers
+                                 . ((sim . ((models . ((sim-model . ((capabilities . ((input . ["text" "image"]))))))))))))))
+                         ("pixel.png" . ,png))))
            (deleted (lambda (id) (opencode-test-event-p "session.deleted" id)))
            session done failed opened
-           (run (lambda (prompt)
+           (run (lambda (prompt &optional files)
                   (setq session nil done nil failed nil)
                   (opencode-run-prompt
                    prompt
+                   :files files
                    :directory directory
                    :callback (lambda (id) (setq session id))
                    :on-done (lambda (text) (setq done text))
@@ -1195,6 +1203,31 @@ Losing the connection is a failure."
           (should (string-search "cannot ask the user for permission" messages))
           (should (string-search "cannot ask the user questions" messages)))
         (opencode-test-wait-until (funcall deleted session))
+        ;; attached images
+        (opencode-test-llm-reply "Two pixels.")
+        (funcall run "What's this?" `("pixel.png" (data . ,png)))
+        (opencode-test-wait-until (or done failed))
+        (should-not failed)
+        (should (equal "Two pixels." done))
+        (let ((messages (format "%s" (alist-get 'messages
+                                                (car (last opencode-test-llm-requests))))))
+          (should (= 3 (length (split-string messages "data:image/png;base64,")))))
+        (opencode-test-wait-until (funcall deleted session))
+        ;; one that doesn't exist
+        (let ((since (length opencode-test-events)))
+          (funcall run "What's this?" '("missing.png"))
+          (opencode-test-wait-until (or done failed))
+          (should (string-search "missing.png" failed))
+          (should-not (or session done))
+          ;; the next session created is that of the next run
+          (opencode-test-llm-reply "Hello.")
+          (funcall run "Hi")
+          (opencode-test-wait-until (or done failed))
+          (should (equal (list session)
+                         (cl-loop for event in (butlast opencode-test-events since)
+                                  when (equal "session.created" (alist-get 'type event))
+                                  collect (map-nested-elt event '(data sessionID)))))
+          (opencode-test-wait-until (funcall deleted session)))
         ;; a background subagent, whose result wakes the session
         (let ((reply (lambda (body)
                        (let ((text (format "%s" (alist-get 'messages body))))

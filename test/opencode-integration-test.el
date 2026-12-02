@@ -59,17 +59,27 @@ opened until they're fetched.
 
 They're fetched with the `default-directory' connecting was started with,
 also after it's no longer bound, as API callbacks run with the
-`default-directory' of their request."
+`default-directory' of their request.
+
+Disconnecting before they're fetched is a failure to connect, also when it's
+connected again before their responses come."
   (opencode-test-with-server
     (let ((project (opencode-test-make-project
                     '((".opencode/opencode.json"
                        . "{\"default_agent\": \"plan\"}\n"))))
-          connected)
+          connected cancelled failures)
       (opencode--disconnect opencode-test--connection)
       (let ((default-directory project))
-        (opencode--connect opencode-test--connection (lambda () (setq connected t)))
+        (opencode--connect opencode-test--connection (lambda () (setq cancelled t))
+                           (lambda (error-msg) (push error-msg failures)))
+        (opencode--disconnect opencode-test--connection)
+        (should (length= failures 1))
+        (opencode--connect opencode-test--connection (lambda () (setq connected t))
+                           (lambda (error-msg) (push error-msg failures)))
         (should-error (opencode-new-session) :type 'user-error))
       (opencode-test-wait-until connected)
+      (should-not cancelled)
+      (should (length= failures 1))
       (should (opencode--find-model '((providerID . "sim") (id . "sim-model"))))
       (should (equal "plan" (alist-get 'id (opencode--default-agent))))
       (with-current-buffer (opencode-test-new-session project)

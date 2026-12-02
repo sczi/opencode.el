@@ -107,6 +107,41 @@
       (should (eq local (opencode--connection-for-url "http://localhost:4096" "x")))
       (should (length= opencode-connections 3)))))
 
+(ert-deftest opencode-autoconnect-failure-test ()
+  "ON-FAILURE is called once if the server exits or is disconnected while starting."
+  (let* ((opencode-servers '((failing :port 1 :command "exit 3" :auto-start t)
+                             (hanging :port 2 :command "exec sleep 60" :auto-start t)))
+         (opencode-project-servers nil)
+         (opencode-connections nil)
+         (opencode-default-connection nil)
+         (failing (opencode--server-connection 'failing))
+         (hanging (opencode--server-connection 'hanging))
+         connected failures
+         (connect (lambda (connection)
+                    (setq failures nil)
+                    (opencode-autoconnect (lambda () (setq connected t)) connection nil
+                                          (lambda (error-msg) (push error-msg failures))))))
+    (cl-letf (((symbol-function 'pop-to-buffer) #'ignore)
+              ((symbol-function 'display-warning) #'ignore))
+      (unwind-protect
+          (progn
+            (funcall connect failing)
+            (opencode-test-wait-until failures)
+            (should (length= failures 1))
+            (should (string-search "exited abnormally with code 3" (car failures)))
+            (funcall connect hanging)
+            (should-not failures)
+            (opencode--disconnect hanging)
+            (opencode--disconnect hanging)
+            (should (equal '("Connecting to opencode hanging failed: disconnected")
+                           failures))
+            (should-not connected))
+        (dolist (connection (list failing hanging))
+          (opencode--disconnect connection)
+          (when-let* ((buffer (get-buffer (opencode--server-buffer-name connection)))
+                      (kill-buffer-query-functions nil))
+            (kill-buffer buffer)))))))
+
 (ert-deftest opencode-connection-list-test ()
   "The connection list shows each connection, and marks the default."
   (let* ((a (opencode--make-connection :name 'a :url "http://a:1" :stream t))

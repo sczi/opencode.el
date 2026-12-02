@@ -119,8 +119,9 @@ host is local.  It's nil if it isn't in `opencode-servers'."
   "Return the name of the output buffer of CONNECTION's server."
   (format "*opencode-serve%s*" (opencode--server-tag connection)))
 
-(defun opencode--start-server (connection on-connect)
-  "Start CONNECTION's server and connect to it, then run ON-CONNECT."
+(defun opencode--start-server (connection on-connect &optional on-failure)
+  "Start CONNECTION's server and connect to it, then run ON-CONNECT.
+Call ON-FAILURE with an error message if given and that fails."
   (unless (assq (opencode-connection-name connection) opencode-servers)
     (user-error "Can't start the server at %s, it's not in `opencode-servers'"
                 (opencode-connection-url connection)))
@@ -138,7 +139,8 @@ host is local.  It's nil if it isn't in `opencode-servers'."
                                       process-environment)))
             (start-process-shell-command
              "opencode" buffer (opencode--serve-command connection)))))
-    (setf (opencode-connection-process connection) process)
+    (setf (opencode-connection-process connection) process
+          (opencode-connection-loading connection) (or on-failure #'ignore))
     (set-process-filter
      process
      (lambda (process output)
@@ -150,7 +152,7 @@ host is local.  It's nil if it isn't in `opencode-servers'."
        (when (string-search "server listening on" output)
          ;; Remove filter to avoid repeated callbacks
          (set-process-filter process nil)
-         (opencode--connect connection on-connect))))
+         (opencode--connect connection on-connect on-failure))))
     (set-process-sentinel
      process
      (lambda (process event)
@@ -169,7 +171,7 @@ host is local.  It's nil if it isn't in `opencode-servers'."
                       (string-trim-right event "\n"))
               :error))))))))
 
-(defun opencode-autoconnect (on-connect &optional connection no-start)
+(defun opencode-autoconnect (on-connect &optional connection no-start on-failure)
   "Run ON-CONNECT once connected to CONNECTION's server.
 CONNECTION defaults to `opencode-current-connection', or the connection to
 `opencode-default-server' if there's none.  The connection to the server for
@@ -177,7 +179,11 @@ CONNECTION defaults to `opencode-current-connection', or the connection to
 host, is created first if it should be the current one.  It connects if needed,
 starting the server first if it isn't running, NO-START is nil and its
 :auto-start in `opencode-servers' allows it.  ON-CONNECT runs with CONNECTION as
-its current connection."
+its current connection.
+
+Signal an error if it can't start connecting.  If connecting fails after that,
+or it's disconnected before ON-CONNECT runs, ON-FAILURE is called with an error
+message if given, in any buffer."
   (unless (or connection opencode--dispatching-connection opencode-buffer-connection)
     (when-let* ((server (opencode--server-for-directory default-directory)))
       (opencode--server-connection server)))
@@ -197,12 +203,12 @@ its current connection."
      ((opencode-connection-connected-p connection)
       (funcall run))
      ((opencode--server-running-p connection)
-      (opencode--connect connection run))
+      (opencode--connect connection run on-failure))
      ((process-live-p (opencode-connection-process connection))
       (user-error "OpenCode server %s is still starting"
                   (opencode-connection-name connection)))
      ((and (not no-start) (opencode--server-auto-start-p connection))
-      (opencode--start-server connection run))
+      (opencode--start-server connection run on-failure))
      (t
       (user-error "No opencode server running at %s, start it or set :auto-start in `opencode-servers'"
                   (opencode-connection-url connection))))))
@@ -234,27 +240,41 @@ The server isn't started if it isn't running."
     (opencode-autoconnect (lambda () (opencode--set-default-connection connection))
                           connection t)))
 
-(defun opencode--connect (connection on-connect)
+(defun opencode--connect (connection on-connect &optional on-failure)
   "Connect to CONNECTION's running server, then call ON-CONNECT.
 It becomes the default connection.  CONNECTION must be disconnected.
 ON-CONNECT runs in the current buffer, and not at all if it's killed first
 or fetching the models or agents fails, but the connection stops loading
-either way, so it's usable after."
+either way, so it's usable after.  ON-FAILURE is called with an error message
+if given and fetching them fails, or it's disconnected before they're fetched."
   (opencode--subscribe-events connection)
   (opencode--set-default-connection connection)
-  (setf (opencode-connection-loading connection) t)
   (let* ((buffer (current-buffer))
          (directory default-directory)
+         ;; Responses can still come after disconnecting, when it may already
+         ;; be connecting again
+         settled
          (fail (lambda (error-msg)
-                 (setf (opencode-connection-loading connection) nil)
-                 (message "Loading opencode %s failed: %s"
-                          (opencode-connection-name connection) error-msg)))
+                 (unless settled
+                   (setq settled t)
+                   (setf (opencode-connection-loading connection) nil)
+                   (message "Loading opencode %s failed: %s"
+                            (opencode-connection-name connection) error-msg)
+                   (when on-failure
+                     (funcall on-failure error-msg)))))
          (done (lambda ()
-                 (setf (opencode-connection-loading connection) nil)
-                 (when (buffer-live-p buffer)
-                   (with-current-buffer buffer
-                     (let ((default-directory directory))
-                       (funcall on-connect)))))))
+                 (unless settled
+                   (setq settled t)
+                   (setf (opencode-connection-loading connection) nil)
+                   (when (buffer-live-p buffer)
+                     (with-current-buffer buffer
+                       (let ((default-directory directory))
+                         (funcall on-connect))))))))
+    (setf (opencode-connection-loading connection)
+          (lambda (error-msg)
+            (setq settled t)
+            (when on-failure
+              (funcall on-failure error-msg))))
     ;; Responses are only handled in the buffer they were requested from if
     ;; it's live, so one the user may kill would leave the connection loading
     (with-current-buffer (get-buffer-create " *opencode-connect*")
@@ -326,26 +346,35 @@ server, it's killed."
 
 (defun opencode--disconnect (connection &optional event)
   "Disconnect CONNECTION, optionally log EVENT.
-If another connection is connected, it becomes the default."
+If another connection is connected, it becomes the default.  If it was still
+connecting, that fails."
   (opencode--log-event "DISCONNECT" (list (opencode-connection-name connection) event))
   ;; Cleared first so the stream's further reports of ending are ignored
   (let ((stream (opencode-connection-stream connection))
-        (process (opencode-connection-process connection)))
+        (process (opencode-connection-process connection))
+        (on-failure (opencode-connection-loading connection)))
     (setf (opencode-connection-stream connection) nil)
     (when (process-live-p stream)
       (delete-process stream))
     (when (process-live-p process)
       (set-process-sentinel process nil)
-      (kill-process process)))
-  (setf (opencode-connection-loading connection) nil
-        (opencode-connection-slash-commands connection) nil
-        (opencode-connection-skills connection) nil
-        (opencode-connection-locations connection) nil)
-  (when (eq connection opencode-default-connection)
-    (setq opencode-default-connection
-          (or (car (last (opencode--connected-connections))) connection)))
-  (opencode--connections-changed)
-  (opencode-run--disconnected connection))
+      (kill-process process))
+    (setf (opencode-connection-loading connection) nil
+          (opencode-connection-slash-commands connection) nil
+          (opencode-connection-skills connection) nil
+          (opencode-connection-locations connection) nil)
+    (when (eq connection opencode-default-connection)
+      (setq opencode-default-connection
+            (or (car (last (opencode--connected-connections))) connection)))
+    (opencode--connections-changed)
+    (opencode-run--disconnected connection)
+    (when on-failure
+      (funcall on-failure
+               (format "Connecting to opencode %s failed: %s"
+                       (opencode-connection-name connection)
+                       (if (stringp event)
+                           (string-trim-right event)
+                         "disconnected"))))))
 
 (defun opencode--disconnect-if-stream-dead (connection)
   "Disconnect CONNECTION if its event stream died without reporting it ended.

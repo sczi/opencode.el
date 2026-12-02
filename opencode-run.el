@@ -261,7 +261,7 @@ Return non-nil if it is.  The model is told, and continues."
   (let-alist form
     (when (gethash .sessionID opencode-run--sessions)
       (opencode-api-cancel-form-with-message
-          (.sessionID .id (url-hexify-string opencode-run--form-feedback))
+          (.sessionID .id opencode-run--form-feedback)
           _response
         :else (lambda (error-msg) (opencode--log-event "WARNING RUN" error-msg)))
       t)))

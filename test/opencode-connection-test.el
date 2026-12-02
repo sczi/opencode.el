@@ -72,6 +72,17 @@
     (should (equal '("http://a/api/x") urls))
     (should (eq a seen))))
 
+(ert-deftest opencode-api-format-path-test ()
+  "Arguments of api paths are URL-encoded, apart from numbers."
+  (should (equal "/api/mcp/my%20server%2Fa%3Fb/connect"
+                 (opencode-api--format-path "/api/mcp/%s/connect" "my server/a?b")))
+  (should (equal "/api/form/frm_1?message=caf%C3%A9%20%26%20100%25"
+                 (opencode-api--format-path "/api/form/%s?message=%s"
+                                            "frm_1" "café & 100%")))
+  (should (equal "/api/shell/sh_1/output?cursor=0&limit=10"
+                 (opencode-api--format-path "/api/shell/%s/output?cursor=%d&limit=%d"
+                                            "sh_1" 0 10))))
+
 (ert-deftest opencode-event-routing-test ()
   "Events of a server only reach the session buffers of its connection."
   (let* ((a (opencode--make-connection :name 'a))

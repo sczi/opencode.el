@@ -55,6 +55,15 @@ Return nil if FN is nil."
       (let ((default-directory directory))
         (apply fn args)))))
 
+(defun opencode-api--format-path (path &rest args)
+  "Format PATH with ARGS, URL-encoding each that isn't a number."
+  (apply #'format path
+         (mapcar (lambda (arg)
+                   (if (numberp arg)
+                       arg
+                     (url-hexify-string (format "%s" arg))))
+                 args)))
+
 (cl-defun opencode-api--request (method path &key (body nil body-p) raw then else
                                         (restore-directory t))
   "Request PATH with METHOD, sending BODY encoded as JSON if given.
@@ -147,7 +156,7 @@ it returns non-nil the pages after are not fetched."
 The server returns them newest first, a page at a time.
 Call ELSE with the error message if given and a request fails."
   (opencode-api--fetch-all-pages
-   (format "/api/session/%s/message?limit=200" session-id)
+   (opencode-api--format-path "/api/session/%s/message?limit=200" session-id)
    (lambda (messages) (funcall then (reverse messages)))
    else))
 
@@ -158,7 +167,7 @@ with each page's messages, newest first, and once it returns non-nil no
 older pages are fetched.  THEN gets the messages of all pages fetched.
 Call ELSE with the error message if given and a request fails."
   (opencode-api--fetch-all-pages
-   (format "/api/session/%s/message?limit=50" session-id)
+   (opencode-api--format-path "/api/session/%s/message?limit=50" session-id)
    (lambda (messages) (funcall then (reverse messages)))
    else
    done-p))
@@ -170,7 +179,7 @@ Subagent sessions are only included if INCLUDE-SUBAGENTS is non-nil,
 and archived ones only if INCLUDE-ARCHIVED is non-nil."
   (opencode-api--fetch-all-pages
    (format "/api/session?project=%s%s&limit=200%s"
-           project-id
+           (url-hexify-string project-id)
            (if include-archived "" "&archived=false")
            (if include-subagents "" "&parentID=null"))
    then))
@@ -189,7 +198,7 @@ BODY and HANDLER to what it was when the request was made."
         (setq options (append options (list (car body) (cadr body)))
               body (cddr body)))
       `(opencode-api--request
-        ',method ,(if args `(format ,path ,@args) path)
+        ',method ,(if args `(opencode-api--format-path ,path ,@args) path)
         ,@(when data `(:body ,data))
         :then (lambda (,return-var) ,@body)
         ,@options))))
@@ -199,7 +208,8 @@ BODY and HANDLER to what it was when the request was made."
 METHOD defaults to get.  The macro opencode-api-NAME takes the ARGS to format
 PATH with if it has any, the DATA to send if it's a post or patch that isn't
 nodata, then a variable to bind the result to and a body to run.  The body
-may start with the options of `opencode-api--expand'."
+may start with the options of `opencode-api--expand'.
+ARGS are URL-encoded, so callers should pass them unencoded."
   `(progn
      ,@(mapcar
         (lambda (endpoint)

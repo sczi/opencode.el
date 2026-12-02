@@ -505,7 +505,7 @@ A form that isn't tied to a session can be answered from any buffer."
                             (message . ,(format "Can't display form: %s" .title))
                             (variant . "warning")))
     (opencode-api-cancel-form-with-message
-        (.sessionID .id (url-hexify-string "opencode.el can't display this form"))
+        (.sessionID .id "opencode.el can't display this form")
         _response
       :else (lambda (error-msg)
               (opencode--log-event "WARNING FORM CANCEL" error-msg)))))

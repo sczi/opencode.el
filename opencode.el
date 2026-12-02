@@ -211,11 +211,12 @@ but while Emacs didn't have OS focus."
       (opencode--session-visited))))
 
 ;;;###autoload
-(cl-defun opencode-new-session (&key title callback initial-prompt)
+(cl-defun opencode-new-session (&key title callback initial-prompt files)
   "Create a new session. With a prefix argument it will ask for TITLE.
 Without it will use a default title and then automatically generate one.
 If CALLBACK is given, it will be called with the session after it is created.
-If INITIAL-PROMPT is given, it is sent after CALLBACK is called."
+If INITIAL-PROMPT is given, it is sent after CALLBACK is called, with FILES
+attached, which are as for `opencode-run-prompt'."
   (interactive
    (when current-prefix-arg
      (list :title (read-string "Title: "))))
@@ -250,6 +251,9 @@ If INITIAL-PROMPT is given, it is sent after CALLBACK is called."
                           (when initial-prompt
                             (goto-char (point-max))
                             (insert initial-prompt)
+                            (dolist (part (opencode--prompt-file-parts files))
+                              (insert "\n")
+                              (opencode--insert-label (alist-get 'name (cdr part)) part))
                             (comint-send-input)))))))))))
 
 ;;;###autoload

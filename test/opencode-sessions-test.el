@@ -2562,6 +2562,20 @@ for the columns title and last-update."
       (should (equal "/api/session?project=project&limit=200&parentID=null"
                      (car (last paths)))))))
 
+(ert-deftest opencode-session-status-icon-test ()
+  "A session is busy if it's active and its last execution hasn't ended."
+  (let ((opencode-alerted-sessions nil))
+    (should (equal "⏳" (opencode--session-status-icon
+                         '((active . t) (id . "a") (time (busy . 2) (idle . 1))))))
+    (should (equal "⏳" (opencode--session-status-icon
+                         '((active . t) (id . "a") (time (busy . 2))))))
+    ;; the end of its execution wasn't recorded
+    (should-not (opencode--session-status-icon
+                 '((id . "a") (time (busy . 2) (idle . 1)))))
+    ;; just ended
+    (should-not (opencode--session-status-icon
+                 '((active . t) (id . "a") (time (busy . 2) (idle . 3)))))))
+
 (ert-deftest opencode-session-control-archived-title-test ()
   "Archived sessions have an archive icon before their title."
   (let ((getter (cadr (alist-get 'title opencode--session-control-columns))))

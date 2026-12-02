@@ -478,7 +478,8 @@ reloaded from the server as it was live."
   "The LLM's questions and tools' permissions are asked of the user.
 Questions from the LLM are asked in menus, and their answers shown unfolded.
 A tool that needs permission waits for it, and is labeled with the answer.
-A denied tool isn't run."
+A denied tool isn't run.  The session list shows the session as busy while
+a question is asked, but not once it's dismissed."
   (opencode-test-with-session
       '(("opencode.json"
          . "{\"permissions\": [{\"action\": \"shell\", \"resource\": \"*\", \"effect\": \"ask\"}]}"))
@@ -539,7 +540,31 @@ A denied tool isn't run."
           (opencode--send-permission-response "reject")
           (opencode-test-wait-finished since))
         (should (string-search "Shell command: touch ran [denied]" (opencode-test-output)))
-        (should-not (file-exists-p "ran"))))))
+        (should-not (file-exists-p "ran"))
+        ;; dismissed question
+        (let (session-list)
+          (cl-letf (((symbol-function 'opencode--switch-to-buffer)
+                     (lambda (buffer &rest _) (setq session-list buffer))))
+            (opencode-open-project default-directory)
+            (opencode-test-wait-until session-list))
+          (unwind-protect
+              (let ((since (length opencode-test-events))
+                    (busy-p (lambda ()
+                              (with-current-buffer session-list
+                                (string-search "⏳" (buffer-string))))))
+                (opencode-test-llm-reply
+                 '((:tool "question"
+                    ((questions . [((question . "Dismiss me?") (header . "Dismiss")
+                                    (options . [((label . "Yes") (description . "Yes"))]))])))))
+                (setq menus nil)
+                (opencode-test-send "Ask again" t)
+                (opencode-test-wait-until (and menus (funcall busy-p)))
+                (opencode-forms--cancel)
+                (opencode-test-wait-finished since)
+                (opencode-test-wait-until (not (funcall busy-p)))
+                (should (string-search "The user dismissed this question"
+                                       (opencode-test-output))))
+            (kill-buffer session-list)))))))
 
 (ert-deftest opencode-integration-user-messages-test ()
   "Prompts are of their user messages, which can be reverted and resent.

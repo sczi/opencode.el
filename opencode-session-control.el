@@ -706,10 +706,19 @@ only shown if the table fits in the window."
   "Refresh the session display table for DIRECTORY."
   (interactive)
   (when opencode-session-control-project-id
-    (opencode-api--fetch-all-sessions opencode-session-control-project-id
-                                      opencode-session-control-verbose
-                                      #'opencode--session-control-display
-                                      opencode-session-control-show-archived)))
+    (opencode-api--fetch-all-sessions
+     opencode-session-control-project-id
+     opencode-session-control-verbose
+     (lambda (sessions)
+       (opencode-api-sessions-active
+         active
+         (opencode--session-control-display
+          (mapcar (lambda (session)
+                    (if (assq (intern (alist-get 'id session)) active)
+                        (cons '(active . t) session)
+                      session))
+                  sessions))))
+     opencode-session-control-show-archived)))
 
 (defun opencode--map-session-control-buffers (fn)
   "Call FN with no arguments in the current connection's session control buffers.

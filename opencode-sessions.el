@@ -575,11 +575,15 @@ for a buffer that's no longer live."
 (defun opencode--session-status-icon (session)
   "Return an icon for SESSION's execution state, or nil if nothing to show.
 A session is busy when its last execution started after the last one
-ended, like the OpenCode app's inbox.  Sessions in
-`opencode-alerted-sessions', which finished but haven't been visited,
-are marked with ✦."
+ended, and it has an `active' entry, as `opencode-sessions-redisplay'
+adds to those the server is running.  The times aren't enough, as the
+server doesn't record the end of some executions, like when a question is
+dismissed.  Nor is being active, as a session still is for a moment after
+its execution ends.  Sessions in `opencode-alerted-sessions', which
+finished but haven't been visited, are marked with ✦."
   (let-alist session
-    (cond ((and .time.busy (or (null .time.idle) (> .time.busy .time.idle)))
+    (cond ((and .active .time.busy
+                (or (null .time.idle) (> .time.busy .time.idle)))
            "⏳")
           ((seq-find (lambda (alerted) (equal .id (alist-get 'id alerted)))
                      opencode-alerted-sessions)

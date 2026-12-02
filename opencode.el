@@ -219,35 +219,38 @@ If INITIAL-PROMPT is given, it is sent after CALLBACK is called."
   (interactive
    (when current-prefix-arg
      (list :title (read-string "Title: "))))
-  (opencode-autoconnect
-   (lambda ()
-     ;; Create it with the agent and model `opencode-open-session' will select,
-     ;; as a session without an agent gets the reminders some agents add only
-     ;; during its first turn, which then causes an extra turn.
-     (let* ((agent (opencode--default-agent (opencode--inherited-agents)))
-            (model (alist-get 'model agent))
-            (directory (or (opencode--to-server-path default-directory)
-                           (user-error "%s isn't on the host of opencode server %s"
-                                       default-directory
-                                       (opencode-connection-name (opencode--conn))))))
-       (opencode-api-create-session
-           `((location . ((directory . ,(directory-file-name directory))))
-             ,@(when title
-                 `((title . ,title)))
-             ,@(when-let* ((id (alist-get 'id agent)))
-                 `((agent . ,id)))
-             ,@(when model
-                 `((model . ,model))))
-           session
-         (opencode-open-session
-          session
-          :callback (lambda (session)
-                      (when callback
-                        (funcall callback session))
-                      (when initial-prompt
-                        (goto-char (point-max))
-                        (insert initial-prompt)
-                        (comint-send-input)))))))))
+  (let ((same-window opencode-open-same-window))
+    (opencode-autoconnect
+     (lambda ()
+       ;; Create it with the agent and model `opencode-open-session' will select,
+       ;; as a session without an agent gets the reminders some agents add only
+       ;; during its first turn, which then causes an extra turn.
+       (let* ((agent (opencode--default-agent (opencode--inherited-agents)))
+              (model (alist-get 'model agent))
+              (directory (or (opencode--to-server-path default-directory)
+                             (user-error "%s isn't on the host of opencode server %s"
+                                         default-directory
+                                         (opencode-connection-name (opencode--conn))))))
+         (opencode-api-create-session
+             `((location . ((directory . ,(directory-file-name directory))))
+               ,@(when title
+                   `((title . ,title)))
+               ,@(when-let* ((id (alist-get 'id agent)))
+                   `((agent . ,id)))
+               ,@(when model
+                   `((model . ,model))))
+             session
+           ;; The caller's binding is gone once the session is created
+           (let ((opencode-open-same-window same-window))
+             (opencode-open-session
+              session
+              :callback (lambda (session)
+                          (when callback
+                            (funcall callback session))
+                          (when initial-prompt
+                            (goto-char (point-max))
+                            (insert initial-prompt)
+                            (comint-send-input)))))))))))
 
 ;;;###autoload
 (cl-defun opencode-run-prompt (prompt &key files directory agent model title

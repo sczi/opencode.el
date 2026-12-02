@@ -22,7 +22,7 @@
 (cl-defstruct (opencode-run (:constructor opencode-run--make)
                             (:copier nil))
   "A prompt running in a temporary session."
-  (connection nil :documentation "Connection to the server it runs on.")
+  (connection nil :documentation "Connection to the server it runs on, nil until connected.")
   (session-id nil :documentation "Id of its session, nil until that's created.")
   (directory nil :documentation "Directory it runs in.")
   (target nil :documentation "Buffer the answer is inserted in.")
@@ -55,11 +55,10 @@ Without any feedback cancelling it would end its turn.")
 
 (cl-defun opencode-run--create (marker directory &key on-delta on-done on-error)
   "Return a new run in DIRECTORY, inserting its answer at MARKER.
-It's on the current connection.
+Its connection has to be set before it's started.
 ON-DELTA, ON-DONE and ON-ERROR are as for `opencode-run-prompt'."
   (let* ((target (marker-buffer marker))
          (run (opencode-run--make
-               :connection (opencode--conn)
                :directory directory
                :target target
                :start (copy-marker marker)
@@ -76,7 +75,7 @@ ON-DELTA, ON-DONE and ON-ERROR are as for `opencode-run-prompt'."
   (setf (opencode-run-session-id run) session-id)
   (puthash session-id run opencode-run--sessions)
   (cond
-   ;; The target was killed while it was being created
+   ;; It was cancelled or the target killed while it was being created
    ((opencode-run-finished run) (opencode-run--delete-session run))
    ((not (buffer-live-p (opencode-run-target run))) (opencode-run--finish run))
    (t
@@ -85,7 +84,7 @@ ON-DELTA, ON-DONE and ON-ERROR are as for `opencode-run-prompt'."
           (with-current-buffer (opencode-run-target run)
             (funcall callback session-id))
         (error (opencode-run--fail run (error-message-string err)))))
-    ;; CALLBACK may have killed the target
+    ;; CALLBACK may have cancelled it or killed the target
     (unless (opencode-run-finished run)
       (with-current-buffer (opencode-run-target run)
         (let ((default-directory (opencode-run-directory run)))
@@ -110,6 +109,13 @@ Deleting the session interrupts it.  Do nothing if RUN already ended."
         (remove-hook 'kill-buffer-hook (opencode-run-kill-hook run) t)
         (when function
           (apply function args))))))
+
+;;;###autoload
+(defun opencode-cancel-run (run)
+  "Cancel RUN, which `opencode-run-prompt' returned.
+Its session is interrupted and deleted, and none of its functions are called
+anymore.  Text already inserted is kept.  Do nothing if RUN already ended."
+  (opencode-run--finish run))
 
 (defun opencode-run--fail (run error-msg)
   "End RUN because of ERROR-MSG."

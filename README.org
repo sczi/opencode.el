@@ -256,6 +256,7 @@ whatever you have =newline= bound to to write multiline prompts.
 (opencode-run-prompt "Summarize this project" (point-marker)
                      :on-done (lambda (text) (message "Got %d chars" (length text))))
     #+end_src
+    It returns a run, which =opencode-cancel-run= cancels.
 - =opencode-new-worktree= creates a new worktree and starts a session in it.
 
     When run from inside a session, it will create a new worktree and move the

@@ -1135,14 +1135,25 @@ session.  x cancels them, and they're no longer shown."
   "`opencode-run-prompt' streams an answer in at a marker, in a temporary session.
 Each text block replaces the one before.  Permissions and questions are
 rejected, also those of subagents, and the model continues.  The session is
-deleted when it's done, fails, or the marker's buffer is killed.  Losing the
-connection is a failure."
+deleted when it's done, fails, is cancelled, or the marker's buffer is killed.
+Losing the connection is a failure."
   (opencode-test-with-server
     (let* ((directory (opencode-test-make-project
                        '(("opencode.json"
                           . "{\"permissions\": [{\"action\": \"shell\", \"resource\": \"*\", \"effect\": \"ask\"}]}"))))
            (target (generate-new-buffer "opencode-test-target"))
            (deleted (lambda (id) (opencode-test-event-p "session.deleted" id)))
+           ;; Call STOP before the session of a run is created
+           (stop-early
+            (lambda (run stop)
+              (let ((since (length opencode-test-events)))
+                (funcall stop (funcall run "Never sent"))
+                (let ((id (opencode-test-wait-until
+                           (seq-some (lambda (event)
+                                       (and (equal "session.created" (alist-get 'type event))
+                                            (map-nested-elt event '(data sessionID))))
+                                     (butlast opencode-test-events since)))))
+                  (opencode-test-wait-until (funcall deleted id))))))
            session called-in done failed opened
            (run (lambda (prompt)
                   (setq session nil done nil failed nil)
@@ -1210,6 +1221,20 @@ connection is a failure."
             (opencode-test-wait-until (or done failed))
             (should (equal "Bad request from provider" failed))
             (opencode-test-wait-until (funcall deleted session))
+            ;; it's cancelled, which does nothing the second time
+            (opencode-test-llm-reply '("Partial" (:hold)))
+            (let ((handle (funcall run "Work slowly")))
+              (opencode-test-wait-until
+               (with-current-buffer target (string-search "Partial" (buffer-string))))
+              (opencode-cancel-run handle)
+              (opencode-test-wait-until (funcall deleted session))
+              (opencode-cancel-run handle))
+            (should-not (or done failed))
+            (should (equal "before Partial after"
+                           (with-current-buffer target (buffer-string))))
+            ;; also before its session is created
+            (funcall stop-early run #'opencode-cancel-run)
+            (should-not (or session done failed))
             ;; the buffer is killed
             (opencode-test-llm-reply '("Partial" (:hold)))
             (funcall run "Work slowly")
@@ -1220,15 +1245,7 @@ connection is a failure."
             (should-not (or done failed))
             ;; also before its session is created
             (setq target (generate-new-buffer "opencode-test-target"))
-            (let ((since (length opencode-test-events)))
-              (funcall run "Never sent")
-              (kill-buffer target)
-              (let ((id (opencode-test-wait-until
-                         (seq-some (lambda (event)
-                                     (and (equal "session.created" (alist-get 'type event))
-                                          (map-nested-elt event '(data sessionID))))
-                                   (butlast opencode-test-events since)))))
-                (opencode-test-wait-until (funcall deleted id))))
+            (funcall stop-early run (lambda (_run) (kill-buffer target)))
             (should-not (or session done failed))
             ;; all sessions are forgotten once deleted, also the subagent's
             (opencode-test-wait-until (hash-table-empty-p opencode-run--sessions))

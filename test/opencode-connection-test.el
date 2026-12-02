@@ -142,6 +142,46 @@
                       (kill-buffer-query-functions nil))
             (kill-buffer buffer)))))))
 
+(ert-deftest opencode-run-prompt-connecting-test ()
+  "A run can be cancelled while connecting, and fails if connecting does.
+Its kill hook is removed, also when it can't start connecting."
+  (let (on-connect on-failure created failures)
+    (cl-letf (((symbol-function 'opencode-autoconnect)
+               (lambda (connect &optional _connection _no-start failure)
+                 (setq on-connect connect
+                       on-failure failure)))
+              ((symbol-function 'opencode--create-run-session)
+               (lambda (&rest _) (setq created t))))
+      (with-temp-buffer
+        (let* ((opencode-default-connection (opencode--make-connection :name 'test))
+               (hooks kill-buffer-hook)
+               (run (lambda ()
+                      (opencode-run-prompt "Hi" (point-marker)
+                                           :on-error (lambda (msg) (push msg failures))))))
+          ;; cancelled
+          (let ((handle (funcall run)))
+            (should-not (equal hooks kill-buffer-hook))
+            (opencode-cancel-run handle)
+            (should (equal hooks kill-buffer-hook))
+            (funcall on-connect)
+            (funcall on-failure "Too late")
+            (should-not (or created failures)))
+          ;; connecting fails
+          (funcall run)
+          (funcall on-failure "No server")
+          (should (equal '("No server") failures))
+          (should (equal hooks kill-buffer-hook))
+          ;; it can't start connecting
+          (cl-letf (((symbol-function 'opencode-autoconnect)
+                     (lambda (&rest _) (user-error "Still connecting"))))
+            (should-error (funcall run) :type 'user-error))
+          (should (equal '("No server") failures))
+          (should (equal hooks kill-buffer-hook))
+          ;; it connects
+          (funcall run)
+          (funcall on-connect)
+          (should created))))))
+
 (ert-deftest opencode-connection-list-test ()
   "The connection list shows each connection, and marks the default."
   (let* ((a (opencode--make-connection :name 'a :url "http://a:1" :stream t))

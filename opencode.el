@@ -272,46 +272,65 @@ These are called in MARKER's buffer: CALLBACK with the session's id once it's
 created, before PROMPT is sent, ON-DELTA with each piece of text after it's
 inserted, ON-DONE with the final text, and ON-ERROR with an error message if
 it fails, which by default is shown with `message'.  Text inserted before it
-failed is kept."
+failed is kept.
+
+Return a run, which can be passed to `opencode-cancel-run' to cancel it, also
+while it's still connecting.  Signal an error if it can't start connecting."
   (unless (buffer-live-p (marker-buffer marker))
     (error "Marker doesn't point into a live buffer"))
   (with-current-buffer (marker-buffer marker)
     (let* ((directory (file-name-as-directory
                        (expand-file-name (or directory default-directory))))
            (default-directory directory)
-           ;; MARKER may be moved by the caller before it's connected
-           (marker (copy-marker marker)))
-      (opencode-autoconnect
-       (lambda ()
-         (let* ((run (opencode-run--create marker directory :on-delta on-delta
-                                           :on-done on-done :on-error on-error))
-                (agents (opencode--inherited-agents))
-                (agent-info (if agent
-                                (seq-find (lambda (info) (equal agent (alist-get 'id info)))
-                                          agents)
-                              (opencode--default-agent agents)))
-                (agent (or agent (alist-get 'id agent-info)))
-                (model (or model (alist-get 'model agent-info)))
-                (server-directory (opencode--to-server-path directory)))
-           (set-marker marker nil)
-           (if (not server-directory)
-               (opencode-run--fail
-                run (format "%s isn't on the host of opencode server %s"
-                            directory (opencode-connection-name (opencode--conn))))
-             ;; The session has to be deleted even if MARKER's buffer is killed
-             ;; before it's created
-             (with-current-buffer (opencode--events-buffer)
-               (let ((default-directory directory))
-                 (opencode-api-create-session
-                     `((location . ((directory . ,(directory-file-name server-directory))))
-                       ;; Without one the server would have the LLM generate it
-                       (title . ,(or title "Emacs prompt"))
-                       ,@(when agent `((agent . ,agent)))
-                       ,@(when model `((model . ,model))))
-                     session
-                   :else (lambda (error-msg) (opencode-run--fail run error-msg))
-                   (opencode-run--start run (alist-get 'id session)
-                                        prompt callback)))))))))))
+           (run (opencode-run--create marker directory :on-delta on-delta
+                                      :on-done on-done :on-error on-error))
+           connecting)
+      (unwind-protect
+          (progn
+            (opencode-autoconnect
+             (lambda ()
+               ;; It may have been cancelled while connecting
+               (unless (opencode-run-finished run)
+                 (setf (opencode-run-connection run) (opencode--conn))
+                 (opencode--create-run-session run prompt agent model title callback)))
+             nil nil
+             (lambda (error-msg) (opencode-run--fail run error-msg)))
+            (setq connecting t))
+        ;; The caller gets the error instead of a run
+        (unless connecting
+          (opencode-cancel-run run)))
+      run)))
+
+(defun opencode--create-run-session (run prompt agent model title callback)
+  "Create the session of RUN on its connection, the current one, and start it.
+PROMPT, AGENT, MODEL, TITLE and CALLBACK are as for `opencode-run-prompt'."
+  (let* ((directory (opencode-run-directory run))
+         (agents (opencode--inherited-agents))
+         (agent-info (if agent
+                         (seq-find (lambda (info) (equal agent (alist-get 'id info)))
+                                   agents)
+                       (opencode--default-agent agents)))
+         (agent (or agent (alist-get 'id agent-info)))
+         (model (or model (alist-get 'model agent-info)))
+         (server-directory (opencode--to-server-path directory)))
+    (if (not server-directory)
+        (opencode-run--fail
+         run (format "%s isn't on the host of opencode server %s"
+                     directory (opencode-connection-name (opencode--conn))))
+      ;; The session has to be deleted even if the target buffer is killed
+      ;; before it's created
+      (with-current-buffer (opencode--events-buffer)
+        (let ((default-directory directory))
+          (opencode-api-create-session
+              `((location . ((directory . ,(directory-file-name server-directory))))
+                ;; Without one the server would have the LLM generate it
+                (title . ,(or title "Emacs prompt"))
+                ,@(when agent `((agent . ,agent)))
+                ,@(when model `((model . ,model))))
+              session
+            :else (lambda (error-msg) (opencode-run--fail run error-msg))
+            (opencode-run--start run (alist-get 'id session)
+                                 prompt callback)))))))
 
 (defun opencode-toggle-mcp ()
   "Completing read to select an MCP to toggle."

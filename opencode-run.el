@@ -53,8 +53,29 @@ Without any feedback a rejection would end its turn.")
   "What the model is told when a run cancels a question.
 Without any feedback cancelling it would end its turn.")
 
+(defconst opencode-run--placeholder "Thinking…"
+  "What's inserted in place of a run's answer until its first text arrives.")
+
+(defun opencode-run--edit (run text &optional replace)
+  "Insert TEXT at the end of RUN's answer in its target buffer.
+If REPLACE is non-nil delete what was inserted before."
+  (with-current-buffer (opencode-run-target run)
+    (save-excursion
+      (save-restriction
+        (widen)
+        (let ((inhibit-read-only t)
+              (end (opencode-run-end run)))
+          (when replace
+            (delete-region (opencode-run-start run) end))
+          (goto-char end)
+          (insert text)
+          ;; It doesn't advance by itself, so that what's typed after
+          ;; the answer isn't taken as part of it.
+          (set-marker end (point)))))))
+
 (cl-defun opencode-run--create (marker directory &key on-delta on-done on-error)
   "Return a new run in DIRECTORY, inserting its answer at MARKER.
+The placeholder is inserted there until the answer's first text arrives.
 Its connection has to be set before it's started.
 ON-DELTA, ON-DONE and ON-ERROR are as for `opencode-run-prompt'."
   (let* ((target (marker-buffer marker))
@@ -66,6 +87,7 @@ ON-DELTA, ON-DONE and ON-ERROR are as for `opencode-run-prompt'."
                :on-delta on-delta :on-done on-done :on-error on-error))
          (hook (lambda () (opencode-run--finish run))))
     (setf (opencode-run-kill-hook run) hook)
+    (opencode-run--edit run opencode-run--placeholder)
     (with-current-buffer target
       (add-hook 'kill-buffer-hook hook nil t))
     run))
@@ -102,6 +124,10 @@ Deleting the session interrupts it.  Do nothing if RUN already ended."
     (setf (opencode-run-finished run) t)
     (when (opencode-run-session-id run)
       (opencode-run--delete-session run))
+    ;; Without any text the placeholder is still there
+    (when (and (string-empty-p (opencode-run-text run))
+               (buffer-live-p (opencode-run-target run)))
+      (opencode-run--edit run "" t))
     (set-marker (opencode-run-start run) nil)
     (set-marker (opencode-run-end run) nil)
     (when (buffer-live-p (opencode-run-target run))
@@ -170,28 +196,18 @@ Their sessions are forgotten now, as their deletion won't be reported."
 
 (defun opencode-run--insert (run key text)
   "Insert TEXT of the text block KEY at the end of RUN's answer.
-The first text of a block replaces the previous block."
+The first text of a block replaces the previous block, or the placeholder."
   (let* ((new-block-p (not (equal key (opencode-run-block run))))
          (text (if new-block-p (string-trim-left text) text)))
     ;; blocks start once they have visible content
     (unless (string-empty-p text)
-      (with-current-buffer (opencode-run-target run)
-        (save-excursion
-          (save-restriction
-            (widen)
-            (let ((inhibit-read-only t)
-                  (end (opencode-run-end run)))
-              (when new-block-p
-                (delete-region (opencode-run-start run) end)
-                (setf (opencode-run-block run) key
-                      (opencode-run-text run) ""))
-              (goto-char end)
-              (insert text)
-              ;; It doesn't advance by itself, so that what's typed after
-              ;; the answer isn't taken as part of it.
-              (set-marker end (point)))))
-        (setf (opencode-run-text run) (concat (opencode-run-text run) text))
-        (when (opencode-run-on-delta run)
+      (opencode-run--edit run text new-block-p)
+      (setf (opencode-run-block run) key
+            (opencode-run-text run) (if new-block-p
+                                        text
+                                      (concat (opencode-run-text run) text)))
+      (when (opencode-run-on-delta run)
+        (with-current-buffer (opencode-run-target run)
           (funcall (opencode-run-on-delta run) text))))))
 
 (defun opencode-run--handle-event (type data)

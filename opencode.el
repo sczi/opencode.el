@@ -257,6 +257,9 @@ This is for use by other packages.  It returns immediately, connecting to
 opencode first if needed.  The session isn't displayed, and is deleted once
 it's done.  MARKER itself isn't changed.
 
+\"Thinking…\" is inserted at MARKER until the first text arrives, and deleted
+then, or when the run ends without any.
+
 Only the text of the answer is inserted, not reasoning or tool calls.  When
 the model writes text, calls tools, then writes more, each text replaces the
 one before, so only the last remains.  Requests for permission and questions

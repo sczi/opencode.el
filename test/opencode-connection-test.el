@@ -144,7 +144,7 @@
 
 (ert-deftest opencode-run-prompt-connecting-test ()
   "A run can be cancelled while connecting, and fails if connecting does.
-Its kill hook is removed, also when it can't start connecting."
+Its placeholder and kill hook are removed, also when it can't start connecting."
   (let (on-connect on-failure created failures)
     (cl-letf (((symbol-function 'opencode-autoconnect)
                (lambda (connect &optional _connection _no-start failure)
@@ -161,7 +161,9 @@ Its kill hook is removed, also when it can't start connecting."
           ;; cancelled
           (let ((handle (funcall run)))
             (should-not (equal hooks kill-buffer-hook))
+            (should (equal "Thinking…" (buffer-string)))
             (opencode-cancel-run handle)
+            (should (equal "" (buffer-string)))
             (should (equal hooks kill-buffer-hook))
             (funcall on-connect)
             (funcall on-failure "Too late")
@@ -169,12 +171,14 @@ Its kill hook is removed, also when it can't start connecting."
           ;; connecting fails
           (funcall run)
           (funcall on-failure "No server")
+          (should (equal "" (buffer-string)))
           (should (equal '("No server") failures))
           (should (equal hooks kill-buffer-hook))
           ;; it can't start connecting
           (cl-letf (((symbol-function 'opencode-autoconnect)
                      (lambda (&rest _) (user-error "Still connecting"))))
             (should-error (funcall run) :type 'user-error))
+          (should (equal "" (buffer-string)))
           (should (equal '("No server") failures))
           (should (equal hooks kill-buffer-hook))
           ;; it connects

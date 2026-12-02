@@ -1133,6 +1133,7 @@ session.  x cancels them, and they're no longer shown."
 
 (ert-deftest opencode-integration-run-prompt-test ()
   "`opencode-run-prompt' streams an answer in at a marker, in a temporary session.
+A placeholder is shown until the first text, and removed if there is none.
 Each text block replaces the one before.  Permissions and questions are
 rejected, also those of subagents, and the model continues.  The session is
 deleted when it's done, fails, is cancelled, or the marker's buffer is killed.
@@ -1154,7 +1155,7 @@ Losing the connection is a failure."
                                             (map-nested-elt event '(data sessionID))))
                                      (butlast opencode-test-events since)))))
                   (opencode-test-wait-until (funcall deleted id))))))
-           session called-in done failed opened
+           session called-in waiting-text done failed opened
            (run (lambda (prompt)
                   (setq session nil done nil failed nil)
                   (with-current-buffer target
@@ -1165,7 +1166,8 @@ Losing the connection is a failure."
                      :directory directory
                      :callback (lambda (id)
                                  (setq session id
-                                       called-in (current-buffer)))
+                                       called-in (current-buffer)
+                                       waiting-text (buffer-string)))
                      :on-done (lambda (text) (setq done (list text (current-buffer))))
                      :on-error (lambda (msg) (setq failed msg)))))))
       (unwind-protect
@@ -1186,6 +1188,7 @@ Losing the connection is a failure."
                            (with-current-buffer target (buffer-string))))
             (should (stringp session))
             (should (eq target called-in))
+            (should (equal "before Thinking… after" waiting-text))
             (should-not (file-exists-p (expand-file-name "ran" directory)))
             (let ((messages (format "%s" (alist-get 'messages
                                                     (car (last opencode-test-llm-requests))))))
@@ -1220,6 +1223,8 @@ Losing the connection is a failure."
             (funcall run "Fail")
             (opencode-test-wait-until (or done failed))
             (should (equal "Bad request from provider" failed))
+            (should (equal "before  after"
+                           (with-current-buffer target (buffer-string))))
             (opencode-test-wait-until (funcall deleted session))
             ;; it's cancelled, which does nothing the second time
             (opencode-test-llm-reply '("Partial" (:hold)))
@@ -1235,6 +1240,8 @@ Losing the connection is a failure."
             ;; also before its session is created
             (funcall stop-early run #'opencode-cancel-run)
             (should-not (or session done failed))
+            (should (equal "before  after"
+                           (with-current-buffer target (buffer-string))))
             ;; the buffer is killed
             (opencode-test-llm-reply '("Partial" (:hold)))
             (funcall run "Work slowly")

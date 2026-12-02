@@ -16,6 +16,7 @@
 (require 'opencode-edit-hooks)
 (require 'opencode-forms)
 (require 'opencode-permission)
+(require 'opencode-run)
 (require 'opencode-session-control)
 (require 'opencode-sessions)
 (require 'opencode-sidebar)
@@ -247,8 +248,9 @@ INTERRUPTED means it was interrupted rather than finishing on its own."
           (session.compaction.failed
            (opencode-session--display-error .sessionID .error.message))
           (permission.asked
-           (opencode--permission-request
-            .id .sessionID .action .metadata .resources .save .message))
+           (unless (opencode-run--reject-permission .sessionID .id)
+             (opencode--permission-request
+              .id .sessionID .action .metadata .resources .save .message)))
           (permission.replied
            (opencode--permission-replied .sessionID .requestID .reply))
           ((command.updated skill.updated)
@@ -266,7 +268,9 @@ INTERRUPTED means it was interrupted rather than finishing on its own."
                (if (eq type 'model.updated)
                    (opencode--fetch-models #'ignore)
                  (opencode--fetch-agents #'ignore)))))
-          (form.created (opencode--form-request .form))
+          (form.created
+           (unless (opencode-run--cancel-form .form)
+             (opencode--form-request .form)))
           ((form.replied form.cancelled)
            (opencode--form-settled .id))
           (otherwise (opencode--log-event "WARNING" "unhandled message type")))
@@ -274,7 +278,8 @@ INTERRUPTED means it was interrupted rather than finishing on its own."
         ;; shell commands' end by waking the sessions that started them
         (when (memq type '(session.execution.started session.execution.succeeded
                            session.execution.failed session.execution.interrupted))
-          (opencode-sidebar-jobs-changed))))))
+          (opencode-sidebar-jobs-changed))
+        (opencode-run--handle-event type data)))))
 
 (defun opencode--handle-event (connection event)
   "Handle EVENT from the event stream of CONNECTION's server."
@@ -290,7 +295,7 @@ INTERRUPTED means it was interrupted rather than finishing on its own."
     ;; Responses to requests made here run in the buffer that made them, so
     ;; use one that outlives the stream.  An error here shouldn't take the
     ;; stream's process filter down with it.
-    (with-current-buffer (get-buffer-create " *opencode-events*")
+    (with-current-buffer (opencode--events-buffer)
       (let ((default-directory directory-for-event))
         (condition-case err
             (opencode--handle-message data)

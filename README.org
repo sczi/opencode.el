@@ -250,6 +250,12 @@ whatever you have =newline= bound to to write multiline prompts.
     buffer with =opencode-fix-ert=, bound to =o= in =ert-results-mode=. By default it
     will diagnose all failed tests, but with a prefix argument will just
     diagnose the test at point.
+- other packages can call =opencode-run-prompt= to run a prompt in a temporary
+    session, and stream the answer into a buffer at a marker:
+    #+begin_src elisp
+(opencode-run-prompt "Summarize this project" (point-marker)
+                     :on-done (lambda (text) (message "Got %d chars" (length text))))
+    #+end_src
 - =opencode-new-worktree= creates a new worktree and starts a session in it.
 
     When run from inside a session, it will create a new worktree and move the

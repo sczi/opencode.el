@@ -484,6 +484,12 @@ it again on redisplay, which is harmless."
 (defvar-local opencode-session-title nil
   "Title of the current opencode session.")
 
+(defun opencode--events-buffer ()
+  "Return the buffer events are handled in.
+Responses are only handled while the buffer they were requested from is
+live, so it's also for requests whose response is needed regardless."
+  (get-buffer-create " *opencode-events*"))
+
 (defun opencode--session-buffer (session-id)
   "Return the live buffer of SESSION-ID on the current connection's server, or nil."
   (when-let* ((connection (opencode-current-connection))

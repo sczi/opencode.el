@@ -16,6 +16,7 @@
 (require 'opencode-common)
 (require 'opencode-connection)
 (require 'opencode-events)
+(require 'opencode-run)
 (require 'opencode-session-control)
 (require 'plz)
 (require 'plz-event-source)
@@ -343,7 +344,8 @@ If another connection is connected, it becomes the default."
   (when (eq connection opencode-default-connection)
     (setq opencode-default-connection
           (or (car (last (opencode--connected-connections))) connection)))
-  (opencode--connections-changed))
+  (opencode--connections-changed)
+  (opencode-run--disconnected connection))
 
 (defun opencode--disconnect-if-stream-dead (connection)
   "Disconnect CONNECTION if its event stream died without reporting it ended.

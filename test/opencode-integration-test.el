@@ -1121,5 +1121,119 @@ session.  x cancels them, and they're no longer shown."
       (funcall loaded "Second answer")
       (should (string-search "First answer" (opencode-test-output))))))
 
+(ert-deftest opencode-integration-run-prompt-test ()
+  "`opencode-run-prompt' streams an answer in at a marker, in a temporary session.
+Each text block replaces the one before.  Permissions and questions are
+rejected, also those of subagents, and the model continues.  The session is
+deleted when it's done, fails, or the marker's buffer is killed.  Losing the
+connection is a failure."
+  (opencode-test-with-server
+    (let* ((directory (opencode-test-make-project
+                       '(("opencode.json"
+                          . "{\"permissions\": [{\"action\": \"shell\", \"resource\": \"*\", \"effect\": \"ask\"}]}"))))
+           (target (generate-new-buffer "opencode-test-target"))
+           (deleted (lambda (id) (opencode-test-event-p "session.deleted" id)))
+           session called-in done failed opened
+           (run (lambda (prompt)
+                  (setq session nil done nil failed nil)
+                  (with-current-buffer target
+                    (erase-buffer)
+                    (insert "before  after")
+                    (opencode-run-prompt
+                     prompt (copy-marker 8)
+                     :directory directory
+                     :callback (lambda (id)
+                                 (setq session id
+                                       called-in (current-buffer)))
+                     :on-done (lambda (text) (setq done (list text (current-buffer))))
+                     :on-error (lambda (msg) (setq failed msg)))))))
+      (unwind-protect
+          (cl-letf (((symbol-function 'opencode-open-session)
+                     (lambda (&rest _) (setq opened t))))
+            ;; text, a rejected permission and question, then the answer
+            (opencode-test-llm-reply
+             '("Let me check" (:tool "shell" ((command . "touch ran"))))
+             '((:tool "question"
+                ((questions . [((question . "Pick one?") (header . "Pick")
+                                (options . [((label . "Red") (description . "Warm"))]))]))))
+             '("The" " answer."))
+            (funcall run "Do it")
+            (opencode-test-wait-until (or done failed))
+            (should-not failed)
+            (should (equal (list "The answer." target) done))
+            (should (equal "before The answer. after"
+                           (with-current-buffer target (buffer-string))))
+            (should (stringp session))
+            (should (eq target called-in))
+            (should-not (file-exists-p (expand-file-name "ran" directory)))
+            (let ((messages (format "%s" (alist-get 'messages
+                                                    (car (last opencode-test-llm-requests))))))
+              (should (string-search "cannot ask the user for permission" messages))
+              (should (string-search "cannot ask the user questions" messages)))
+            (opencode-test-wait-until (funcall deleted session))
+            ;; a background subagent, whose result wakes the session
+            (let ((reply (lambda (body)
+                           (let ((text (format "%s" (alist-get 'messages body))))
+                             (cond
+                              ((not (string-search "You are a subagent" text))
+                               (if (string-search "Child done" text) "Woken" "Started"))
+                              ((string-search "cannot ask the user for permission" text)
+                               "Child done")
+                              (t '((:tool "shell" ((command . "touch ran"))))))))))
+              (opencode-test-llm-reply
+               '((:tool "subagent" ((agent . "general") (description . "Task")
+                                    (prompt . "Work") (background . t))))
+               reply reply reply reply))
+            (funcall run "Spawn a subagent")
+            (opencode-test-wait-until (or done failed))
+            (should-not failed)
+            (should (equal "Woken" (car done)))
+            (should (equal "before Woken after"
+                           (with-current-buffer target (buffer-string))))
+            (opencode-test-wait-until (funcall deleted session))
+            ;; a provider error
+            (opencode-test-llm-reply
+             '((:raw ((error . ((message . "Bad request from provider")
+                                (type . "invalid_request_error")))))
+               (:finish nil)))
+            (funcall run "Fail")
+            (opencode-test-wait-until (or done failed))
+            (should (equal "Bad request from provider" failed))
+            (opencode-test-wait-until (funcall deleted session))
+            ;; the buffer is killed
+            (opencode-test-llm-reply '("Partial" (:hold)))
+            (funcall run "Work slowly")
+            (opencode-test-wait-until
+             (with-current-buffer target (string-search "Partial" (buffer-string))))
+            (kill-buffer target)
+            (opencode-test-wait-until (funcall deleted session))
+            (should-not (or done failed))
+            ;; also before its session is created
+            (setq target (generate-new-buffer "opencode-test-target"))
+            (let ((since (length opencode-test-events)))
+              (funcall run "Never sent")
+              (kill-buffer target)
+              (let ((id (opencode-test-wait-until
+                         (seq-some (lambda (event)
+                                     (and (equal "session.created" (alist-get 'type event))
+                                          (map-nested-elt event '(data sessionID))))
+                                   (butlast opencode-test-events since)))))
+                (opencode-test-wait-until (funcall deleted id))))
+            (should-not (or session done failed))
+            ;; all sessions are forgotten once deleted, also the subagent's
+            (opencode-test-wait-until (hash-table-empty-p opencode-run--sessions))
+            ;; the connection is lost
+            (setq target (generate-new-buffer "opencode-test-target"))
+            (opencode-test-llm-reply '("Partial" (:hold)))
+            (funcall run "Work slowly")
+            (opencode-test-wait-until
+             (with-current-buffer target (string-search "Partial" (buffer-string))))
+            (opencode--disconnect opencode-test--connection)
+            (should (equal "Disconnected from opencode" failed))
+            (should-not opened)
+            (should (hash-table-empty-p opencode-run--sessions)))
+        (when (buffer-live-p target)
+          (kill-buffer target))))))
+
 (provide 'opencode-integration-test)
 ;;; opencode-integration-test.el ends here

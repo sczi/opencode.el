@@ -27,6 +27,7 @@
 (require 'opencode-edit-hooks)
 (require 'opencode-events)
 (require 'opencode-permission)
+(require 'opencode-run)
 (require 'opencode-forms)
 (require 'opencode-servers)
 (require 'opencode-session-control)
@@ -247,6 +248,70 @@ If INITIAL-PROMPT is given, it is sent after CALLBACK is called."
                         (goto-char (point-max))
                         (insert initial-prompt)
                         (comint-send-input)))))))))
+
+;;;###autoload
+(cl-defun opencode-run-prompt (prompt marker &key directory agent model title
+                                      callback on-delta on-done on-error)
+  "Run PROMPT in a temporary session, streaming the answer in at MARKER.
+This is for use by other packages.  It returns immediately, connecting to
+opencode first if needed.  The session isn't displayed, and is deleted once
+it's done.  MARKER itself isn't changed.
+
+Only the text of the answer is inserted, not reasoning or tool calls.  When
+the model writes text, calls tools, then writes more, each text replaces the
+one before, so only the last remains.  Requests for permission and questions
+are rejected, and the model continues without them.  If MARKER's buffer is
+killed the session is cancelled, and no more functions are called.
+
+DIRECTORY is where to run, by default that of MARKER's buffer.  AGENT is the
+id of an agent, by default the one new sessions use.  MODEL is an alist of
+`providerID' and `id', and optionally `variant', by default the agent's.
+TITLE is the session's title while it exists.
+
+These are called in MARKER's buffer: CALLBACK with the session's id once it's
+created, before PROMPT is sent, ON-DELTA with each piece of text after it's
+inserted, ON-DONE with the final text, and ON-ERROR with an error message if
+it fails, which by default is shown with `message'.  Text inserted before it
+failed is kept."
+  (unless (buffer-live-p (marker-buffer marker))
+    (error "Marker doesn't point into a live buffer"))
+  (with-current-buffer (marker-buffer marker)
+    (let* ((directory (file-name-as-directory
+                       (expand-file-name (or directory default-directory))))
+           (default-directory directory)
+           ;; MARKER may be moved by the caller before it's connected
+           (marker (copy-marker marker)))
+      (opencode-autoconnect
+       (lambda ()
+         (let* ((run (opencode-run--create marker directory :on-delta on-delta
+                                           :on-done on-done :on-error on-error))
+                (agents (opencode--inherited-agents))
+                (agent-info (if agent
+                                (seq-find (lambda (info) (equal agent (alist-get 'id info)))
+                                          agents)
+                              (opencode--default-agent agents)))
+                (agent (or agent (alist-get 'id agent-info)))
+                (model (or model (alist-get 'model agent-info)))
+                (server-directory (opencode--to-server-path directory)))
+           (set-marker marker nil)
+           (if (not server-directory)
+               (opencode-run--fail
+                run (format "%s isn't on the host of opencode server %s"
+                            directory (opencode-connection-name (opencode--conn))))
+             ;; The session has to be deleted even if MARKER's buffer is killed
+             ;; before it's created
+             (with-current-buffer (opencode--events-buffer)
+               (let ((default-directory directory))
+                 (opencode-api-create-session
+                     `((location . ((directory . ,(directory-file-name server-directory))))
+                       ;; Without one the server would have the LLM generate it
+                       (title . ,(or title "Emacs prompt"))
+                       ,@(when agent `((agent . ,agent)))
+                       ,@(when model `((model . ,model))))
+                     session
+                   :else (lambda (error-msg) (opencode-run--fail run error-msg))
+                   (opencode-run--start run (alist-get 'id session)
+                                        prompt callback)))))))))))
 
 (defun opencode-toggle-mcp ()
   "Completing read to select an MCP to toggle."

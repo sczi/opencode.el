@@ -197,6 +197,25 @@ Its placeholder and kill hook are removed, also when it can't start connecting."
           (funcall on-connect)
           (should created))))))
 
+(ert-deftest opencode-run-disconnected-error-test ()
+  "All runs of a lost connection fail, even if their error functions signal."
+  (let ((connection (opencode--make-connection :name 'test))
+        (opencode-run--sessions (make-hash-table :test 'equal))
+        failed)
+    (with-temp-buffer
+      (dolist (id '("ses_1" "ses_2"))
+        (let ((run (opencode-run--create (point-marker) default-directory
+                                         :on-error (lambda (_msg)
+                                                     (push id failed)
+                                                     (error "Broken callback")))))
+          ;; Without a session id there's no session to delete
+          (setf (opencode-run-connection run) connection)
+          (puthash id run opencode-run--sessions)))
+      (opencode-run--disconnected connection)
+      (should (equal '("ses_1" "ses_2") (sort failed #'string<)))
+      (should (equal "" (buffer-string)))
+      (should (hash-table-empty-p opencode-run--sessions)))))
+
 (ert-deftest opencode-connection-list-test ()
   "The connection list shows each connection, and marks the default."
   (let* ((a (opencode--make-connection :name 'a :url "http://a:1" :stream t))

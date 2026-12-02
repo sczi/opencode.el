@@ -190,7 +190,10 @@ Their sessions are forgotten now, as their deletion won't be reported."
                  (cl-pushnew run runs)))
              opencode-run--sessions)
     (dolist (run runs)
-      (opencode-run--fail run "Disconnected from opencode"))))
+      ;; An error in one's ON-ERROR shouldn't keep the others from failing
+      (condition-case err
+          (opencode-run--fail run "Disconnected from opencode")
+        (error (opencode--log-event "WARNING RUN" (error-message-string err)))))))
 
 ;;; Events
 

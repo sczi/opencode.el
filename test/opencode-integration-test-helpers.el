@@ -90,8 +90,9 @@ Those to generate a session title aren't included.")
   "Title the scripted LLM gives sessions.")
 
 (defvar opencode-test-snapshots nil
-  "Non-nil to turn on the server's snapshots in projects made by `opencode-test-make-project'.
-Turn diffs, the sidebar's changed files and reverting need them.")
+  "Non-nil to turn on the server's snapshots in new projects.
+This is for those made by `opencode-test-make-project'.  Turn diffs, the
+sidebar's changed files and reverting need them.")
 
 ;;; Server
 
@@ -393,7 +394,8 @@ with the request's body that returns one."
 ;;; Tests
 
 (defun opencode-test--record-event (handle event)
-  "Call HANDLE with EVENT, recording it and its errors if it's from the test server."
+  "Call HANDLE with EVENT.
+Record it and its errors if it's from the test server."
   (if (not (and opencode-test--connection
                 (eq opencode--dispatching-connection opencode-test--connection)))
       (funcall handle event)
@@ -474,6 +476,7 @@ Those whose standard value can't be computed are left out, as are
             (opencode-forms--answers nil)
             (opencode-forms--left nil)
             (opencode-forms--reading nil)
+            (opencode-forms--acting nil)
             (opencode-forms--kept-selection nil)
             (opencode-test-session-buffer nil)
             (inhibit-message t))
@@ -528,8 +531,8 @@ turns on snapshots."
     directory))
 
 (defun opencode-test-new-session (&optional directory)
-  "Open a new session in DIRECTORY, a new project by default, and return its buffer.
-It waits until the session is loaded."
+  "Open a new session in DIRECTORY and return its buffer.
+DIRECTORY defaults to a new project.  It waits until the session is loaded."
   (let ((default-directory (or directory (opencode-test-make-project)))
         buffer)
     (opencode-new-session :callback (lambda (_session) (setq buffer (current-buffer))))

@@ -1794,7 +1794,7 @@ MENUS collects their selections.  Timers run immediately."
   `(let (opencode-forms--queue opencode-forms--current
                                opencode-forms--fields opencode-forms--answers
                                opencode-forms--left opencode-forms--reading
-                               opencode-forms--kept-selection
+                               opencode-forms--kept-selection opencode-forms--acting
                                requests else-handlers toasts menus)
      (cl-letf (((symbol-function 'opencode-api--request)
                 (lambda (method path &rest args)
@@ -2064,6 +2064,118 @@ MENUS collects their selections.  Timers run immediately."
     (opencode-respond)
     (execute-kbd-macro (kbd "C-c C-c"))
     (should (equal "{\"answer\":{\"tags\":[\"b\"]}}" (nth 3 (car requests))))))
+
+(defmacro opencode-forms-test--with-sessions (&rest body)
+  "Run BODY with buffers A and B of sessions \"ses_a\" and \"ses_b\".
+The current buffer is the active one.  (ask ID SESSION-ID) requests a form with
+two fields, of which the second is a multiselect."
+  (declare (indent 0))
+  `(let ((opencode-default-connection (opencode--make-connection :name 'test))
+         (a (generate-new-buffer " *form-a*"))
+         (b (generate-new-buffer " *form-b*")))
+     (unwind-protect
+         (cl-letf (((symbol-function 'opencode--buffer-active-p)
+                    (lambda (buffer) (eq buffer (current-buffer)))))
+           (puthash "ses_a" a (opencode-connection-session-buffers
+                               opencode-default-connection))
+           (puthash "ses_b" b (opencode-connection-session-buffers
+                               opencode-default-connection))
+           (cl-flet ((ask (id session-id)
+                       (opencode--form-request
+                        `((id . ,id) (sessionID . ,session-id) (title . "T")
+                          (fields . (((key . "x") (type . "string")
+                                      (options . (((value . "1") (label . "One")))))
+                                     ((key . "y") (type . "multiselect")
+                                      (options . (((value . "2") (label . "Two"))))))))))
+                     (current () (alist-get 'id opencode-forms--current)))
+             ,@body))
+       (kill-buffer a)
+       (kill-buffer b))))
+
+(ert-deftest opencode-forms-per-session-test ()
+  "A form left for later doesn't hold back another session's, and keeps its answers."
+  (opencode-forms-test--with-server
+    (opencode-forms-test--with-sessions
+      (with-current-buffer a
+        (ask "frm_a" "ses_a")
+        (ask "frm_a2" "ses_a")
+        (opencode-forms--answer "1")
+        (setq opencode-forms--kept-selection '(("Two")))
+        (should (equal "frm_a" (current)))
+        (ask "frm_b" "ses_b")
+        (should (equal "frm_a" (current))))
+      (with-current-buffer b
+        (opencode-respond)
+        (should (equal "frm_b" (current)))
+        (opencode-forms--answer nil)
+        (opencode-forms--answer nil)
+        (should (equal "/api/session/ses_b/form/frm_b/reply" (nth 1 (car requests))))
+        (should-not (current))
+        (should-error (opencode-respond) :type 'user-error))
+      (with-current-buffer a
+        ;; as when returning to it
+        (opencode-forms--prompt-next)
+        (should (equal "frm_a" (current)))
+        (should (equal '("Two") (car menus)))
+        (opencode-forms--answer ["2"])
+        (should (equal '(post "/api/session/ses_a/form/frm_a/reply" "/project/"
+                         "{\"answer\":{\"x\":\"1\",\"y\":[\"2\"]}}")
+                       (car requests)))
+        (should (equal "frm_a2" (current)))))))
+
+(ert-deftest opencode-forms-global-later-test ()
+  "A global form left for later lets sessions' be shown, and is shown on request."
+  (opencode-forms-test--with-server
+    (opencode-forms-test--with-sessions
+      (with-current-buffer a
+        (opencode--form-request opencode-forms-test--websearch)
+        (should (equal "frm_1" (current)))
+        (ask "frm_a" "ses_a")
+        (should (equal "frm_a" (current)))
+        (opencode-forms--cancel)
+        (should-not (current))
+        (opencode-forms--prompt-next)
+        (should-not (current))
+        (opencode-respond)
+        (should (equal "frm_1" (current)))))))
+
+(ert-deftest opencode-forms-suspended-parked-test ()
+  "Resuming the menu of a form that was parked answers that form."
+  (opencode-forms-test--with-menu
+    (opencode-forms-test--with-sessions
+      (with-current-buffer a
+        (ask "frm_a" "ses_a")
+        (execute-kbd-macro (kbd "C-z")))
+      (with-current-buffer b
+        (opencode-forms--switch-to
+         (progn (ask "frm_b" "ses_a")
+                (car opencode-forms--queue))))
+      (should (equal "frm_b" (current)))
+      (transient-resume)
+      (execute-kbd-macro (kbd "1"))
+      (should (equal "frm_a" (current)))
+      (should (equal '(("x" . "1")) opencode-forms--answers))
+      (should (equal '("frm_b") (mapcar (lambda (form) (alist-get 'id form))
+                                        opencode-forms--queue))))))
+
+(ert-deftest opencode-forms-acting-test ()
+  "No other form is shown between choosing a menu action and doing it."
+  (opencode-forms-test--with-server
+    (opencode-forms-test--with-sessions
+      (with-current-buffer a
+        (ask "frm_a" "ses_a")
+        (let (timers)
+          (cl-letf (((symbol-function 'run-at-time)
+                     (lambda (_time _repeat function &rest args)
+                       (push (lambda () (apply function args)) timers))))
+            (opencode-forms--menu-after (lambda () (opencode-forms--answer "1")))
+            (opencode--form-request opencode-forms-test--websearch)
+            (opencode-forms--show-next)
+            (should (equal "frm_a" (current)))
+            (funcall (car (last timers)))
+            (should (equal '(("x" . "1")) opencode-forms--answers))
+            (opencode-forms--show-next)
+            (should (equal "frm_1" (current)))))))))
 
 (ert-deftest opencode-permission-response-by-id-test ()
   "A permission menu answers the request it was shown for, if it's still pending."

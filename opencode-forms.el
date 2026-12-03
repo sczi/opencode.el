@@ -20,8 +20,10 @@
 ;;
 ;; Dismissing a prompt, or suspending its menu, leaves the form for later, to
 ;; look at other buffers first.  It's shown again on returning to its
-;; session's buffer, or with `opencode-respond' (C-c C-p).  Other forms wait
-;; until it's done.
+;; session's buffer, or with `opencode-respond' (C-c C-p).  Other forms of its
+;; session wait until it's done.  Those of other sessions don't: if one is
+;; shown, the form left for later goes back in the queue with its answers so
+;; far.  A global form left for later is only shown again on request.
 
 ;;; Code:
 
@@ -37,10 +39,12 @@
 (defvar opencode-forms--queue nil
   "Forms waiting to be shown, oldest first.
 Each is a Form.Info with the `directory' and `opencode-connection' it belongs to
-added, and the `error' from replying if it's being asked again.")
+added, the `error' from replying if it's being asked again, and if it was
+left for later the `progress' made, see `opencode-forms--park'.")
 
 (defvar opencode-forms--current nil
-  "The form being answered, or nil.")
+  "The form being answered, or nil.
+It's shown, or was the last one shown and left for later.")
 
 (defvar opencode-forms--fields nil
   "The fields of the current form left to answer, starting with the current one.")
@@ -54,6 +58,9 @@ Then it's shown again on returning to its session.")
 
 (defvar opencode-forms--reading nil
   "Non-nil while the current form is being answered in the minibuffer.")
+
+(defvar opencode-forms--acting nil
+  "Non-nil from choosing a menu action until it's done once the menu exited.")
 
 (defvar opencode-forms--kept-selection nil
   "List of the menu arguments of the current field kept when it was left.
@@ -138,12 +145,42 @@ A condition on an unanswered field doesn't hold."
                     (opencode--log-event "WARNING FORM CANCEL" error-msg))))))))
 
 (defun opencode-forms--set-current (form)
-  "Make FORM the one being answered, or none if nil."
-  (setq opencode-forms--current form
-        opencode-forms--fields (alist-get 'fields form)
-        opencode-forms--answers nil
-        opencode-forms--left nil
-        opencode-forms--kept-selection nil))
+  "Make FORM the one being answered, or none if nil.
+Continue from its `progress' if it has any."
+  (pcase-let ((`(,fields ,answers ,kept-selection)
+               (or (alist-get 'progress form)
+                   (list (alist-get 'fields form) nil nil))))
+    (setq opencode-forms--current (assq-delete-all 'progress (copy-sequence form))
+          opencode-forms--fields fields
+          opencode-forms--answers answers
+          opencode-forms--left nil
+          opencode-forms--kept-selection kept-selection)))
+
+(defun opencode-forms--park ()
+  "Put the current form, if any, back in the queue with the progress made.
+It goes first, to stay ahead of later forms of its session."
+  (when opencode-forms--current
+    (push `((progress . ,(list opencode-forms--fields
+                               opencode-forms--answers
+                               opencode-forms--kept-selection))
+            ,@opencode-forms--current)
+          opencode-forms--queue)
+    (opencode-forms--set-current nil)))
+
+(defun opencode-forms--switch-to (form)
+  "Make FORM from the queue the current one, parking the one that was."
+  (setq opencode-forms--queue (delq form opencode-forms--queue))
+  (opencode-forms--park)
+  (opencode-forms--set-current form))
+
+(defun opencode-forms--ensure-current (id)
+  "Make the form with ID current if it was parked.
+Return nil if it's no longer pending."
+  (or (equal id (alist-get 'id opencode-forms--current))
+      (when-let* ((form (seq-find (lambda (form) (equal id (alist-get 'id form)))
+                                  opencode-forms--queue)))
+        (opencode-forms--switch-to form)
+        t)))
 
 (defun opencode-forms--cancel ()
   "Cancel the current form, and show the next."
@@ -265,7 +302,8 @@ An empty TEXT skips an optional field."
   "Answer the current field from the minibuffer.
 Leaving it empty skips the field.  Quitting leaves the form for later, and
 \\<opencode-forms-minibuffer-map>\\[opencode-forms-cancel-from-minibuffer] cancels it."
-  (let* ((field (opencode-forms--field))
+  (let* ((id (alist-get 'id opencode-forms--current))
+         (field (opencode-forms--field))
          (heading (opencode-forms--heading opencode-forms--current field)))
     (let-alist field
       (let ((text
@@ -284,12 +322,14 @@ Leaving it empty skips the field.  Quitting leaves the form for later, and
                          (setq text (funcall read (format " (%s)" problem))))
                        text)
                    (quit nil))))))
-        (cond ((eq text t) (opencode-forms--cancel))
-              ((null text) (opencode-forms--later-message))
-              (t (opencode-forms--answer
-                  (cond ((string-empty-p text) nil)
-                        ((member .type '("number" "integer")) (string-to-number text))
-                        (t text)))))))))
+        ;; A suspended menu of another form can be resumed while reading.
+        (when (opencode-forms--ensure-current id)
+          (cond ((eq text t) (opencode-forms--cancel))
+                ((null text) (opencode-forms--later-message))
+                (t (opencode-forms--answer
+                    (cond ((string-empty-p text) nil)
+                          ((member .type '("number" "integer")) (string-to-number text))
+                          (t text))))))))))
 
 ;;; Menu
 
@@ -312,21 +352,31 @@ Leaving it empty skips the field.  Quitting leaves the form for later, and
      ((and .maxItems (> count .maxItems)) (format "Select at most %d" .maxItems)))))
 
 (defun opencode-forms--menu-current-p ()
-  "Return non-nil if the menu a command was invoked from is for the current form.
-A suspended menu can be resumed after its form was answered elsewhere."
-  (or (and opencode-forms--current
-           (equal (transient-scope 'opencode-menu)
-                  (alist-get 'id opencode-forms--current)))
+  "Return non-nil if the form of the menu a command was invoked from is pending.
+It's made the current form, as a suspended menu can be resumed after another
+form was shown.  It can also be resumed after its form was answered elsewhere."
+  (or (opencode-forms--ensure-current (transient-scope 'opencode-menu))
       (progn (message "This was already answered")
              nil)))
 
+(defun opencode-forms--menu-after (function)
+  "Call FUNCTION once the menu has exited, if its form is still current then.
+No other form is shown until that's done."
+  (let ((id (alist-get 'id opencode-forms--current)))
+    (setq opencode-forms--acting t)
+    (opencode-menu-after
+     (lambda ()
+       (setq opencode-forms--acting nil)
+       (when (equal id (alist-get 'id opencode-forms--current))
+         (funcall function))))))
+
 (defun opencode-forms--action (function &rest args)
   "Return a menu command calling FUNCTION with ARGS once the menu has exited.
-Nothing is done if the menu isn't for the current form."
+Nothing is done if the menu's form is no longer pending."
   (lambda ()
     (interactive)
     (when (opencode-forms--menu-current-p)
-      (opencode-menu-after (lambda () (apply function args))))))
+      (opencode-forms--menu-after (lambda () (apply function args))))))
 
 (defun opencode-forms--confirm ()
   "Answer the current multiselect field with the selected options."
@@ -336,7 +386,7 @@ Nothing is done if the menu isn't for the current form."
            (field (opencode-forms--field))
            (selection (opencode-forms--selection field args))
            (problem (opencode-forms--selection-problem field (length selection))))
-      (opencode-menu-after
+      (opencode-forms--menu-after
        (cond (problem (lambda ()
                         (opencode-forms--show-menu args)
                         (message "%s" problem)))
@@ -433,14 +483,32 @@ Nothing is done if the menu isn't for the current form."
         (opencode--with-connection-of form
           (opencode--buffer-active-p (opencode--session-buffer .sessionID))))))
 
+(defun opencode-forms--prompting-p ()
+  "Return non-nil if the user is in a prompt, so another can't be shown."
+  (or opencode-forms--acting
+      opencode-forms--reading
+      (transient-active-prefix)
+      (active-minibuffer-window)))
+
+(defun opencode-forms--next-ready ()
+  "Return the first queued form to show without being asked to, or nil.
+The current form holds back others of its session, and a global form left for
+later isn't shown again."
+  (seq-find (lambda (form)
+              (let-alist form
+                (and (not (equal .sessionID
+                                 (alist-get 'sessionID opencode-forms--current)))
+                     (not (and .progress (equal .sessionID "global")))
+                     (opencode-forms--ready-p form))))
+            opencode-forms--queue))
+
 (defun opencode-forms--show-next ()
-  "Start answering the first form that's ready, once the user isn't in a prompt."
-  (when-let* (((null opencode-forms--current))
-              (form (seq-find #'opencode-forms--ready-p opencode-forms--queue)))
-    (if (or (transient-active-prefix) (active-minibuffer-window))
+  "Show the next form that's ready, once the user isn't in a prompt.
+If the current form was left for later, it's parked."
+  (when-let* ((form (opencode-forms--next-ready)))
+    (if (opencode-forms--prompting-p)
         (run-at-time 1 nil #'opencode-forms--show-next)
-      (setq opencode-forms--queue (delq form opencode-forms--queue))
-      (opencode-forms--set-current form)
+      (opencode-forms--switch-to form)
       (opencode-forms--next))))
 
 (defun opencode-forms--prompt-next ()
@@ -460,14 +528,15 @@ This can be called from a process filter, where it's too early to prompt."
 
 (defun opencode-forms--shown-p ()
   "Return non-nil if the current form's menu or minibuffer prompt is shown."
-  (or opencode-forms--reading
+  (or opencode-forms--acting
+      opencode-forms--reading
       (opencode-menu-active-p (alist-get 'id opencode-forms--current))))
 
 (defun opencode-forms--resume ()
   "Show the current form again, unless it or another prompt is shown.
 This replaces its suspended menu, if any."
   (when (and opencode-forms--current
-             (not (or (transient-active-prefix) (active-minibuffer-window))))
+             (not (opencode-forms--prompting-p)))
     (opencode-forms--next)))
 
 (defun opencode-forms--window-selected (buffer)
@@ -482,21 +551,30 @@ been selected, show it again on returning to its session."
           (opencode-forms--left
            (run-at-time 0 nil #'opencode-forms--resume)))))
 
+(defun opencode-forms--pending-here ()
+  "Return the form to answer from the current buffer, or nil.
+That's one of its session, or else one without a session buffer."
+  (let ((forms (delq nil (cons opencode-forms--current
+                               (copy-sequence opencode-forms--queue)))))
+    (or (seq-find (lambda (form)
+                    (eq (current-buffer) (opencode-forms--session-buffer form)))
+                  forms)
+        (seq-find (lambda (form) (null (opencode-forms--session-buffer form)))
+                  forms))))
+
 (defun opencode-respond ()
   "Answer what's pending in this session: a permission request, then a form.
 A form that isn't tied to a session can be answered from any buffer."
   (interactive)
-  (cond
-   ((bound-and-true-p opencode-session-pending-permission)
-    (opencode--respond-permission))
-   ((and opencode-forms--current
-         (memq (opencode-forms--session-buffer opencode-forms--current)
-               (list nil (current-buffer))))
-    (opencode-forms--resume))
-   ((and (null opencode-forms--current)
-         (seq-some #'opencode-forms--ready-p opencode-forms--queue))
-    (opencode-forms--show-next))
-   (t (user-error "Nothing to respond to"))))
+  (if (bound-and-true-p opencode-session-pending-permission)
+      (opencode--respond-permission)
+    (let ((form (or (opencode-forms--pending-here)
+                    (user-error "Nothing to respond to"))))
+      (when (opencode-forms--prompting-p)
+        (user-error "Finish the open prompt first"))
+      (unless (eq form opencode-forms--current)
+        (opencode-forms--switch-to form))
+      (opencode-forms--next))))
 
 (defun opencode-forms--cancel-unsupported (form)
   "Tell the user FORM can't be displayed, and cancel it so the session won't hang."

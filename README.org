@@ -609,6 +609,7 @@ myself.
   configure the sidebar display
 - =opencode-session-initial-turns= configures how many turns of history to load by
   default when loading old sessions
+- =opencode-show-input-markup= controls whether to show markdown markup in sent prompts
 
 # Local Variables:
 # flycheck-org-lint-disabled-checkers: (invalid-id-link wrong-header-value)

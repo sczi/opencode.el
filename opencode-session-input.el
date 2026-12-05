@@ -773,10 +773,10 @@ it's sent.  It gets its id once it's enqueued, see
 
 (defun opencode--input-string (start end)
   "Return the input from START to END, keeping the properties of its labels.
-Those comint gives sent input are removed."
+Those comint and `opencode--highlight-input' give sent input are removed."
   (let ((input (buffer-substring start end)))
     (remove-list-of-text-properties
-     0 (length input) '(read-only help-echo mouse-face) input)
+     0 (length input) '(read-only help-echo mouse-face opencode-input) input)
     input))
 
 (defun opencode--queued-input (id)

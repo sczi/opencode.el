@@ -314,25 +314,31 @@ References in reasoning aren't buttons."
           (should (funcall image-at "E = mc^2")))))))
 
 (ert-deftest opencode-session-input-markup-test ()
-  "Show the markup of pending input, and hide it once sent."
-  (with-opencode-session-test-buffer
-    (font-lock-mode 1)
-    (opencode--show-prompt)
-    (let ((start (point)))
-      (insert "> **bold**")
-      (font-lock-ensure)
-      (should (memq 'markdown-ts-bold
-                    (get-text-property (+ start 4) 'face)))
-      (should-not (text-property-not-all start (point-max) 'invisible nil))
-      (opencode--replay-input "")
-      (font-lock-ensure)
-      ;; replaying it showed another prompt before it
-      (setq start (save-excursion
-                    (goto-char (point-min))
-                    (search-forward "> **bold**")
-                    (match-beginning 0)))
-      (should (get-char-property (+ start 2) 'invisible))
-      (should (opencode-session-test--margin-p start)))))
+  "Show the markup of pending input, and of sent input if wanted."
+  (dolist (show '(t nil))
+    (with-opencode-session-test-buffer
+      (setq-local opencode-show-input-markup show)
+      (font-lock-mode 1)
+      (opencode--show-prompt)
+      (let ((start (point)))
+        (insert "> **bold**")
+        (font-lock-ensure)
+        (should (memq 'markdown-ts-bold
+                      (get-text-property (+ start 4) 'face)))
+        (should-not (text-property-not-all start (point-max) 'invisible nil))
+        (opencode--replay-input "")
+        (opencode-session-test--refontify)
+        ;; replaying it showed another prompt before it
+        (setq start (save-excursion
+                      (goto-char (point-min))
+                      (search-forward "> **bold**")
+                      (match-beginning 0)))
+        (should (memq 'markdown-ts-bold
+                      (get-text-property (+ start 4) 'face)))
+        (should (eq show (not (get-char-property (+ start 2) 'invisible))))
+        ;; the prompt before it stays hidden
+        (should (get-char-property (1- start) 'invisible))
+        (should (opencode-session-test--margin-p start))))))
 
 (ert-deftest opencode-session-before-first-prompt-test ()
   "Fork and revert refuse, without a request, before the first prompt."

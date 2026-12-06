@@ -2927,5 +2927,21 @@ afterwards."
                      ((type . "text") (text . "two")))))))
   (should-not (opencode--message-text '((content ((type . "tool")))))))
 
+(ert-deftest opencode-visit-last-session-test ()
+  "It switches to the last session buffer, or errors without a live one."
+  (let ((opencode-open-same-window t))
+    (with-opencode-session-test-buffer
+      (let ((session (current-buffer))
+            (opencode-last-session-buffer (current-buffer)))
+        (save-window-excursion
+          (switch-to-buffer "*scratch*")
+          (opencode-visit-last-session)
+          (should (eq (window-buffer) session))))))
+  (let ((opencode-last-session-buffer nil))
+    (should-error (opencode-visit-last-session) :type 'user-error))
+  (let ((opencode-last-session-buffer (generate-new-buffer "dead")))
+    (kill-buffer opencode-last-session-buffer)
+    (should-error (opencode-visit-last-session) :type 'user-error)))
+
 (provide 'opencode-sessions-test)
 ;;; opencode-sessions-test.el ends here

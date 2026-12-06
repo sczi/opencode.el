@@ -107,6 +107,12 @@ Accepts (\"name\" . buffer) to work as a read-buffer predicate."
   (switch-to-buffer
    (read-buffer "Switch to: " nil t #'opencode--session-buffer-p)))
 
+;;;###autoload
+(defun opencode-visit-last-session ()
+  "Switch to the last active opencode session buffer."
+  (interactive)
+  (opencode--switch-to-buffer (opencode--with-last-session (current-buffer))))
+
 (defun opencode-consult-sessions (all)
   "Run `consult-line-multi' across open opencode sessions of the current project.
 With prefix arg ALL, search all open opencode sessions."

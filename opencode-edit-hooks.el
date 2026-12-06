@@ -23,13 +23,20 @@
 (defcustom opencode-file-edited-functions
   '(opencode--reload-elisp-file)
   "Hook run after opencode edits a file.
-This is an abnormal hook.  Each function receives two arguments, FILE and
-RANGES, after a completed write, edit, or patch tool call.  FILE is the
-edited file path.  RANGES is a list of (START-LINE . END-LINE) cons cells in
-the post-edit file, or nil when the whole file was written.  For deletion-only
-edits, END-LINE is nil."
+This is an abnormal hook.  Each function receives three arguments, FILE,
+RANGES and SESSION-ID, after a completed write, edit, or patch tool call.
+FILE is the edited file path.  RANGES is a list of (START-LINE . END-LINE)
+cons cells in the post-edit file, or nil when the whole file was written.
+For deletion-only edits, END-LINE is nil.  SESSION-ID is the session that
+made the edit, for reporting errors with `opencode-report-edit-error'."
   :type 'hook
   :group 'opencode)
+
+(defun opencode-report-edit-error (session-id text)
+  "Steer SESSION-ID with TEXT, an error from running code after its edits."
+  (opencode--with-session-buffer session-id
+    (opencode-session--send-synthetic-input
+     (concat "Error running code after your edit. Please fix it.\n\n" text))))
 
 (defcustom opencode-files-finished-editing-functions nil
   "Run hooks after opencode finishes editing files.
@@ -59,8 +66,8 @@ Designed to be set in `.dir-locals.el'"
   :type 'hook
   :group 'opencode)
 
-(defun opencode--maybe-run-file-edited-hook (tool input metadata)
-  "Run per-file hooks for the files edited by a completed TOOL call.
+(defun opencode--maybe-run-file-edited-hook (session-id tool input metadata)
+  "Run per-file hooks for the files edited by SESSION-ID's completed TOOL call.
 INPUT is the input of the call, and METADATA its result metadata."
   (dolist (file-ranges
            (pcase tool
@@ -78,7 +85,7 @@ INPUT is the input of the call, and METADATA its result metadata."
     (when-let* ((file (opencode--resolve-file-reference (car file-ranges))))
       (opencode--outside-process-filter-if-remote
        file #'run-hook-with-args 'opencode-file-edited-functions
-       file (cdr file-ranges)))))
+       file (cdr file-ranges) session-id))))
 
 (defun opencode--outside-process-filter-if-remote (file function &rest args)
   "Call FUNCTION with ARGS, from a timer if FILE is remote.
@@ -311,11 +318,12 @@ It isn't run in remote sessions, as it runs this Emacs."
        (list (opencode--emacs-ert-script))
        done))))
 
-(defun opencode--reload-elisp-file (file &optional _ranges)
+(defun opencode--reload-elisp-file (file &optional _ranges session-id)
   "Reload elisp FILE after LLM edits.
 Remote files aren't, as they're for Emacs on their host.  FILE's
 directory is on `load-path' while loading, so it can require libraries
-beside it, like test helpers in a test directory that isn't on it."
+beside it, like test helpers in a test directory that isn't on it.
+Errors are reported to SESSION-ID."
   (when (and (string-suffix-p ".el" file)
              (not (file-remote-p file)))
     (condition-case err
@@ -325,11 +333,13 @@ beside it, like test helpers in a test directory that isn't on it."
       (error
        (opencode--log-event "WARNING RELOAD ELISP"
                             (format "Error reloading %s: %S" file err))
-       (message "Error reloading %s after LLM edit: %s" file err)))))
+       (message "Error reloading %s after LLM edit: %s" file err)
+       (opencode-report-edit-error session-id
+                                   (format "Error loading %s: %S" file err))))))
 
 (defvar flycheck-checkers)
 
-(defun opencode-fix-parens (file &optional _ranges)
+(defun opencode-fix-parens (file &optional _ranges _session-id)
   "Use parinfer to fix parens in FILE after LLM edits."
   (when (and (or (string-suffix-p ".el" file)
                  (string-suffix-p ".lisp" file))

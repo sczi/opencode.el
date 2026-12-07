@@ -313,6 +313,29 @@ References in reasoning aren't buttons."
           (opencode-session-test--refontify)
           (should (funcall image-at "E = mc^2")))))))
 
+(ert-deftest opencode-latex-display-test ()
+  "Display math in any buffer once rendered, unless its text changed."
+  (skip-unless (and (image-type-available-p 'svg)
+                    (executable-find "latex")
+                    (executable-find "dvisvgm")))
+  (let ((opencode-render-latex t)
+        (opencode--latex-cache (make-hash-table :test 'equal))
+        (opencode--latex-waiting (make-hash-table :test 'equal))
+        (opencode--latex-queue nil)
+        (opencode--latex-busy nil))
+    (cl-letf (((symbol-function 'display-graphic-p) #'always))
+      (with-temp-buffer
+        (insert "a x^2 b y^2 c")
+        (setq buffer-read-only t)
+        (should (opencode-latex-display "x^2" nil 3 6))
+        (should (opencode-latex-display "y^2" nil 9 12))
+        (let ((inhibit-read-only t))
+          (goto-char 10)
+          (insert "z"))
+        (opencode-test-wait-until (not (or opencode--latex-busy opencode--latex-queue)) 10)
+        (should (eq 'image (car-safe (get-text-property 3 'display))))
+        (should-not (get-text-property 9 'display))))))
+
 (ert-deftest opencode-session-input-markup-test ()
   "Show the markup of pending input, and of sent input if wanted."
   (dolist (show '(t nil))

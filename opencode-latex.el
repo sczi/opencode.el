@@ -40,8 +40,8 @@ or `pending' while it's rendered, or `error' if it couldn't be.")
   "Keys of `opencode--latex-cache' waiting to be rendered, oldest last.")
 
 (defvar opencode--latex-waiting (make-hash-table :test 'equal)
-  "Map from a key of `opencode--latex-cache' to math waiting for it.
-The math is a list of (START . END) markers, to refontify once it's done.")
+  "Map from a key of `opencode--latex-cache' to functions waiting for it.
+They're called with its rendering, or `error', once it's done.")
 
 (defvar opencode--latex-busy nil
   "Non-nil while a formula is being rendered.")
@@ -161,12 +161,9 @@ height and depth are logged to align its baseline with the text."
          (unwind-protect
              (progn
                (puthash key rendering opencode--latex-cache)
-               (dolist (range (gethash key opencode--latex-waiting))
-                 (when-let* ((buffer (marker-buffer (car range))))
-                   (with-current-buffer buffer
-                     (font-lock-flush (car range) (cdr range))))
-                 (set-marker (car range) nil)
-                 (set-marker (cdr range) nil)))
+               (dolist (fn (gethash key opencode--latex-waiting))
+                 (with-demoted-errors "Error displaying math: %S"
+                   (funcall fn rendering))))
            (remhash key opencode--latex-waiting)
            (setq opencode--latex-busy nil)
            (opencode--latex-render-next)))))))
@@ -187,6 +184,45 @@ height and depth are logged to align its baseline with the text."
                   :ascent (round (* 100 (/ height total)))
                   :foreground (face-foreground 'default nil t)
                   :css "svg {fill: currentcolor;}")))
+
+(defun opencode--latex-when-rendered (key fn)
+  "Call FN with the rendering of the math KEY, (TEX . DISPLAY-P).
+Call it now if KEY was rendered, or `error' if it couldn't be,
+otherwise queue KEY to be rendered and call FN once it is."
+  (pcase (gethash key opencode--latex-cache)
+    ('nil
+     (puthash key 'pending opencode--latex-cache)
+     (push key opencode--latex-queue)
+     (push fn (gethash key opencode--latex-waiting))
+     (run-at-time 0 nil #'opencode--latex-render-next))
+    ('pending
+     (push fn (gethash key opencode--latex-waiting)))
+    (rendering (funcall fn rendering))))
+
+(defun opencode-latex-display (tex display-p start end)
+  "Display the text between START and END as an image of the math TEX.
+Typeset it as display math if DISPLAY-P.  If TEX isn't rendered yet,
+show the image once it is, unless the text has changed by then.
+Return non-nil if math can be rendered in the current buffer."
+  (when (opencode--latex-available-p)
+    (let ((start (copy-marker start))
+          (end (copy-marker end))
+          (text (buffer-substring-no-properties start end)))
+      (opencode--latex-when-rendered
+       (cons tex display-p)
+       (lambda (rendering)
+         (when-let* ((buffer (marker-buffer start)))
+           (with-current-buffer buffer
+             (when (and (consp rendering)
+                        (equal text (buffer-substring-no-properties start end)))
+               (with-silent-modifications
+                 (let ((inhibit-read-only t))
+                   (add-text-properties
+                    start end `(display ,(opencode--latex-image rendering)
+                                opencode-latex t)))))))
+         (set-marker start nil)
+         (set-marker end nil)))
+      t)))
 
 (defun opencode--latex-math (node)
   "Return (TEX DISPLAY-P START . END) of the math in latex_block NODE.
@@ -258,23 +294,27 @@ Math rendered before that's no longer math is displayed as text again."
                (let* ((key (cons tex display-p))
                       (rendering (gethash key opencode--latex-cache)))
                  (pcase rendering
-                   ('nil
-                    (puthash key 'pending opencode--latex-cache)
-                    (push key opencode--latex-queue)
-                    (push (cons (copy-marker beg) (copy-marker finish))
-                          (gethash key opencode--latex-waiting))
-                    (run-at-time 0 nil #'opencode--latex-render-next))
-                   ('pending
-                    (push (cons (copy-marker beg) (copy-marker finish))
-                          (gethash key opencode--latex-waiting)))
                    ('error nil)
-                   (_
+                   ((pred consp)
                     ;; Not over the delimiters, which Markdown makes
                     ;; invisible, where a display would start.
                     (add-text-properties
                      beg finish
                      `(display ,(opencode--latex-image rendering)
-                       opencode-latex t)))))))))))))
+                       opencode-latex t)))
+                   (_
+                    ;; Refontify once it's rendered, to display it if
+                    ;; it's still math.
+                    (let ((beg (copy-marker beg))
+                          (finish (copy-marker finish)))
+                      (opencode--latex-when-rendered
+                       key
+                       (lambda (_rendering)
+                         (when-let* ((buffer (marker-buffer beg)))
+                           (with-current-buffer buffer
+                             (font-lock-flush beg finish)))
+                         (set-marker beg nil)
+                         (set-marker finish nil)))))))))))))))
 
 (provide 'opencode-latex)
 ;;; opencode-latex.el ends here

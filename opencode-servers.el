@@ -73,10 +73,63 @@ If a server in `opencode-servers' has URL, it's named after that instead."
         connection)))
 
 (defun opencode--server-connection (name)
-  "Return the connection to the server NAME in `opencode-servers'."
+  "Return the connection to the server NAME in `opencode-servers'.
+It's found by NAME, as its URL is that of the opencode service if it
+connected to that instead."
   (let ((server (or (assq name opencode-servers)
                     (user-error "No server %s in `opencode-servers'" name))))
-    (opencode--connection-for-url (opencode--server-url (cdr server)) name)))
+    (or (seq-find (lambda (connection) (eq name (opencode-connection-name connection)))
+                  opencode-connections)
+        (opencode--connection-for-url (opencode--server-url (cdr server)) name))))
+
+(defun opencode--service-file ()
+  "Return the file the running opencode service is registered in.
+It's where opencode puts it on every platform: under $XDG_STATE_HOME,
+else ~/.local/state, with ~ the home directory as Node sees it."
+  (expand-file-name
+   "opencode/service.json"
+   (let ((state (getenv "XDG_STATE_HOME")))
+     (if (and state (not (string-empty-p state)))
+         state
+       (expand-file-name ".local/state"
+                         (or (and (eq system-type 'windows-nt) (getenv "USERPROFILE"))
+                             "~"))))))
+
+(defun opencode--running-service ()
+  "Return the registration of the running opencode service, or nil.
+It's an alist with its url, pid and password.  It's only returned if the
+server at its url answers with its pid, as the file can be stale."
+  (when-let* ((file (opencode--service-file))
+              ((file-readable-p file))
+              (service (ignore-errors
+                         (with-temp-buffer
+                           (insert-file-contents file)
+                           (json-parse-buffer :object-type 'alist))))
+              ((stringp (alist-get 'url service)))
+              (password (alist-get 'password service))
+              (info (ignore-errors
+                      (plz 'get (concat (string-trim-right (alist-get 'url service) "/")
+                                        "/api/info")
+                        :headers (when (stringp password)
+                                   (list (cons "Authorization"
+                                               (concat "Basic "
+                                                       (base64-encode-string
+                                                        (format "opencode:%s" password) t)))))
+                        :as (lambda () (json-parse-buffer :object-type 'alist))
+                        :timeout 1))))
+    (when (equal (alist-get 'pid info) (alist-get 'pid service))
+      service)))
+
+(defun opencode--use-running-service (connection)
+  "Point CONNECTION at the running opencode service, if there is one.
+Return non-nil if there is."
+  (when-let* ((service (opencode--running-service)))
+    (setf (opencode-connection-url connection)
+          (string-trim-right (alist-get 'url service) "/")
+          (opencode-connection-password connection)
+          (let ((password (alist-get 'password service)))
+            (and (stringp password) password)))
+    t))
 
 (defun opencode--server-running-p (connection)
   "Return non-nil if CONNECTION's server is running.
@@ -125,6 +178,10 @@ Call ON-FAILURE with an error message if given and that fails."
   (unless (assq (opencode-connection-name connection) opencode-servers)
     (user-error "Can't start the server at %s, it's not in `opencode-servers'"
                 (opencode-connection-url connection)))
+  ;; It may have connected to the opencode service before
+  (setf (opencode-connection-url connection)
+        (opencode--server-url (alist-get (opencode-connection-name connection)
+                                         opencode-servers)))
   (unless (opencode--connection-password connection)
     (setf (opencode-connection-password connection)
           (let ((chars "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
@@ -178,8 +235,9 @@ CONNECTION defaults to `opencode-current-connection', or the connection to
 `default-directory', from `opencode-project-servers' or whose :tramp is its
 host, is created first if it should be the current one.  It connects if needed,
 starting the server first if it isn't running, NO-START is nil and its
-:auto-start in `opencode-servers' allows it.  ON-CONNECT runs with CONNECTION as
-its current connection.
+:auto-start in `opencode-servers' allows it.  The server named `local', if it
+isn't running, connects to the running opencode service instead if there is
+one. ON-CONNECT runs with CONNECTION as its current connection.
 
 Signal an error if it can't start connecting.  If connecting fails after that,
 or it's disconnected before ON-CONNECT runs, ON-FAILURE is called with an error
@@ -207,6 +265,9 @@ message if given, in any buffer."
      ((process-live-p (opencode-connection-process connection))
       (user-error "OpenCode server %s is still starting"
                   (opencode-connection-name connection)))
+     ((and (eq (opencode-connection-name connection) 'local)
+           (opencode--use-running-service connection))
+      (opencode--connect connection run on-failure))
      ((and (not no-start) (opencode--server-auto-start-p connection))
       (opencode--start-server connection run on-failure))
      (t

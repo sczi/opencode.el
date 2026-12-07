@@ -39,6 +39,10 @@ For example:
    (nix :port 4098
         :command \"nix run nixpkgs#opencode -- serve --port %p --hostname %h\"))
 
+The server named `local', when it isn't running, connects to the opencode
+service if one is running, as registered in opencode/service.json under
+$XDG_STATE_HOME or ~/.local/state, instead of being started.
+
 \\[universal-argument] \\[opencode] asks which one to connect to."
   :type '(alist :key-type symbol
           :value-type (plist :options ((:host string)

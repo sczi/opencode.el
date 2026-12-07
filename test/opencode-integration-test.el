@@ -85,6 +85,62 @@ connected again before their responses come."
       (with-current-buffer (opencode-test-new-session project)
         (should (equal "plan" (alist-get 'id opencode-session-agent)))))))
 
+(ert-deftest opencode-integration-service-test ()
+  "The local server, if it isn't running, connects to the running opencode service.
+It's found from service.json under $XDG_STATE_HOME, also when it mustn't be
+started, but not if the file's pid isn't the server's.  Other servers don't
+use it.  Once it's gone, starting the server uses its own URL again."
+  (opencode-test-with-server
+    (let* ((state (make-temp-file "opencode-el-test-state-" t))
+           (file (expand-file-name "opencode/service.json" state))
+           (process-environment (cons (concat "XDG_STATE_HOME=" state)
+                                      process-environment))
+           (url (opencode-connection-url opencode-test--connection))
+           (pid (alist-get 'pid (plz 'get (concat url "/api/info")
+                                  :headers (list (opencode--auth-header
+                                                  opencode-test--connection))
+                                  :as (lambda () (json-parse-buffer :object-type 'alist)))))
+           (opencode-servers `((local :host "127.0.0.1" :port ,(opencode-test--free-port)
+                                :command "exec sleep 60")
+                               (other :host "127.0.0.1" :port ,(opencode-test--free-port)
+                                      :auto-start t)))
+           (local (opencode--server-connection 'local))
+           (other (opencode--server-connection 'other))
+           (own-url (opencode-connection-url local))
+           (write (lambda (pid)
+                    (make-directory (file-name-directory file) t)
+                    (with-temp-file file
+                      (insert (json-encode `((url . ,(concat url "/")) (pid . ,pid)
+                                             (password . ,opencode-test--password)))))))
+           connected)
+      (unwind-protect
+          (progn
+            (should (equal file (opencode--service-file)))
+            (funcall write (1+ pid))
+            (should-error (opencode-autoconnect #'ignore local t) :type 'user-error)
+            (should (equal own-url (opencode-connection-url local)))
+            (funcall write pid)
+            (should-error (opencode-autoconnect #'ignore other t) :type 'user-error)
+            (should-not (equal url (opencode-connection-url other)))
+            (opencode-autoconnect (lambda () (setq connected t)) local t)
+            (opencode-test-wait-until connected)
+            (should (equal url (opencode-connection-url local)))
+            (should (eq local (opencode--server-connection 'local)))
+            (opencode--disconnect local)
+            ;; The service is gone
+            (delete-file file)
+            (setf (opencode-connection-url local)
+                  (format "http://127.0.0.1:%d" (opencode-test--free-port)))
+            (should-error (opencode-autoconnect #'ignore local t) :type 'user-error)
+            (opencode-autoconnect #'ignore local)
+            (should (process-live-p (opencode-connection-process local)))
+            (should (equal own-url (opencode-connection-url local))))
+        (opencode--disconnect local)
+        (when-let* ((buffer (get-buffer (opencode--server-buffer-name local)))
+                    (kill-buffer-query-functions nil))
+          (kill-buffer buffer))
+        (delete-directory state t)))))
+
 (ert-deftest opencode-integration-stats-test ()
   "The stats of the session's project show its prompts, steps, model and tools.
 Today's stats list its sessions with their steps, and RET opens one."

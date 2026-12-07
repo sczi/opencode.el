@@ -67,8 +67,8 @@ I use the following global shortcuts for opencode.el in doom emacs:
 Most commands that make sense to run before you've opened your first chat
 session (opencode, opencode-new-session, opencode-select-project,
 opencode-select-session, opencode-new-worktree, and opencode-stats) will
-automatically start an opencode server in the background if you're not already
-connected.
+automatically start an opencode server in the background if one isn't already
+running.
 ** Manual
 =M-x opencode-connect= will prompt for the host, port, and password of an opencode
 server to connect to. For more advanced configurations, see opencode-command,

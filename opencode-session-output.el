@@ -319,6 +319,27 @@ quadratic in the length of a line streamed in small deltas."
     (set-marker saved-point nil))
   (opencode--update-pending-input))
 
+(defun opencode--follow-output (window)
+  "Keep the end of the output on the last line of WINDOW, if it follows it.
+For `pre-redisplay-functions'.  WINDOW follows the output when its point
+is at the end of the buffer.  Otherwise redisplay would recenter when
+output moves point far off screen, and leave the prompt halfway up the
+window when output above it is folded.  Like comint, controlled by
+`comint-scroll-show-maximum-output'.  Only done after output, so a
+window is left alone when it's first shown or just typed in."
+  (when-let* (((window-live-p window))
+              (process (get-buffer-process (current-buffer)))
+              (pmark (marker-position (process-mark process))))
+    (let ((last (window-parameter window 'opencode--followed-output)))
+      (set-window-parameter window 'opencode--followed-output
+                            (cons (current-buffer) pmark))
+      (when (and comint-scroll-show-maximum-output
+                 (eq (car last) (current-buffer))
+                 (/= (cdr last) pmark)
+                 (= (window-point window) (point-max)))
+        (with-selected-window window
+          (recenter (- -1 scroll-margin)))))))
+
 (defun opencode--start-text-lines ()
   "Start processing the lines of an assistant text part at the process mark."
   (let ((pos (opencode--session-process-position)))

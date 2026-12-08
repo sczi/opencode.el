@@ -831,6 +831,37 @@ Keep their text properties if PROPERTIES is non-nil."
       (insert "X")
       (should (equal (buffer-string) "hello world\nsecondXtyped")))))
 
+(ert-deftest opencode-session-follow-output-test ()
+  "Windows following output keep its end on their last line, others are left."
+  (with-opencode-session-test-buffer
+    (save-window-excursion
+      (let ((window (selected-window))
+            (comint-scroll-show-maximum-output t))
+        (cl-flet ((output (string)
+                    (opencode--output string)
+                    ;; as redisplay would
+                    (run-hook-with-args 'pre-redisplay-functions window))
+                  (shown-lines ()
+                    (count-screen-lines (window-start window) (point-max) nil window)))
+          (set-window-buffer window (current-buffer))
+          ;; Just shown, so it isn't scrolled yet.
+          (output "first\n")
+          (should (= (window-start window) (point-min)))
+          (output (mapconcat (lambda (i) (format "line %d\n" i))
+                             (number-sequence 1 100)))
+          (should (= (shown-lines) (1- (window-body-height window))))
+          ;; Folding output above the prompt doesn't leave it halfway up.
+          (let ((start (save-excursion (forward-line -50) (pos-eol))))
+            (opencode--fold start))
+          (opencode--show-prompt)
+          (run-hook-with-args 'pre-redisplay-functions window)
+          (should (= (shown-lines) (window-body-height window)))
+          ;; A window whose point was moved off the end isn't scrolled.
+          (forward-line -30)
+          (let ((start (window-start window)))
+            (output "more\n")
+            (should (= (window-start window) start))))))))
+
 (ert-deftest opencode-session-folding-test ()
   "Fold reasoning, edit diffs and tool output, but not user shell output."
   (with-opencode-session-test-buffer

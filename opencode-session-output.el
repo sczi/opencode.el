@@ -727,6 +727,16 @@ input, which commands acting on the input line, like evil's `dd', expect."
   ;; queued input shows before the prompt
   (opencode--update-pending-input))
 
+(defun opencode--keep-point-out-of-prompt ()
+  "Move point from inside the invisible prompt to the input after it.
+The prompt is read-only and hidden, so a position inside it looks like
+the start of the input, but can't be typed at.  Commands that ignore its
+field, like evil's `G', and window states restored from positions, like
+persp-mode's, can leave point there.  For `post-command-hook'."
+  (when-let* ((prompt opencode--prompt)
+              ((<= (car prompt) (point) (cdr prompt))))
+    (goto-char (cdr prompt))))
+
 (defun opencode--prompt-showing-p ()
   "Return non-nil if the last prompt is showing, with no input sent since."
   (and opencode--prompt

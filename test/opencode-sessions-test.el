@@ -862,6 +862,24 @@ Keep their text properties if PROPERTIES is non-nil."
             (output "more\n")
             (should (= (window-start window) start))))))))
 
+(ert-deftest opencode-session-keep-point-out-of-prompt-test ()
+  "A command leaving point in the invisible prompt, like evil's `G', can type.
+Point there looks like it's at the input, but is before the read-only prompt."
+  (with-opencode-session-test-buffer
+    (opencode--output "answer\n\n")
+    (opencode--show-prompt)
+    (save-window-excursion
+      (switch-to-buffer (current-buffer))
+      (let ((overriding-local-map
+             (define-keymap "<f12>" (lambda ()
+                                      (interactive)
+                                      (goto-char (car opencode--prompt))))))
+        (execute-kbd-macro [f12])
+        (should (= (point) (cdr opencode--prompt)))
+        (execute-kbd-macro "x")
+        (should (equal (buffer-substring-no-properties (cdr opencode--prompt) (point-max))
+                       "x"))))))
+
 (ert-deftest opencode-session-folding-test ()
   "Fold reasoning, edit diffs and tool output, but not user shell output."
   (with-opencode-session-test-buffer

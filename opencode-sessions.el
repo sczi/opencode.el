@@ -788,6 +788,7 @@ from a session buffer whatever languages the project uses."
   ;; Rendered tables wrap their cells to fit the window.
   (add-hook 'window-size-change-functions #'opencode--tables-window-size-change nil t)
   (add-hook 'pre-redisplay-functions #'opencode--follow-output nil t)
+  (add-hook 'post-command-hook #'opencode--keep-point-out-of-prompt nil t)
   (visual-line-mode)
   (yank-media-handler "\\`image/" #'opencode--yank-image)
   ;; A foldable block starts with a line whose first char has an

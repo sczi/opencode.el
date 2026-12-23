@@ -183,11 +183,34 @@ If the session was INTERRUPTED, cancel any running hooks instead."
               (opencode--run-files-finished-editing-hooks
                (opencode--session-diff-files diff) hooks))))))))
 
+(defcustom opencode-indent-files-excluded-modes
+  '(python-base-mode
+    haskell-mode
+    haskell-ts-mode
+    fsharp-mode
+    fsharp-ts-mode
+    yaml-mode
+    yaml-ts-mode
+    nim-mode
+    nim-ts-mode
+    org-mode
+    json-mode
+    js-json-mode
+    toml-mode
+    conf-toml-mode)
+  "Major modes whose files `opencode-indent-files' doesn't indent.
+Modes derived from these are excluded too.  By default these are modes
+for languages where indentation is significant, and for data formats
+where reindenting tends to cause unwanted changes."
+  :type '(repeat (symbol :tag "Major mode"))
+  :group 'opencode)
+
 (defun opencode-indent-files (files done)
-  "Indent FILES with Emacs, then call DONE."
+  "Indent FILES with Emacs, then call DONE.
+Files in `opencode-indent-files-excluded-modes' are skipped."
   (dolist (file files)
     (with-current-buffer (find-file-noselect file)
-      (unless (opencode--indent-sensitive-buffer-p)
+      (unless (derived-mode-p opencode-indent-files-excluded-modes)
         (let ((inhibit-message t))
           (revert-buffer t t t)
           (indent-region (point-min) (point-max)))
@@ -360,19 +383,6 @@ Errors are reported to SESSION-ID."
              (save-window-excursion
                (parinfer-rust--execute))))
          (save-buffer))))))
-
-(defun opencode--indent-sensitive-buffer-p ()
-  "Return non-nil if the current buffer is indentation-sensitive."
-  (derived-mode-p '(python-base-mode
-                    haskell-mode
-                    haskell-ts-mode
-                    fsharp-mode
-                    fsharp-ts-mode
-                    yaml-mode
-                    yaml-ts-mode
-                    nim-mode
-                    nim-ts-mode
-                    org-mode)))
 
 (provide 'opencode-edit-hooks)
 ;;; opencode-edit-hooks.el ends here

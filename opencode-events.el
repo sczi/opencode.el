@@ -292,10 +292,21 @@ INTERRUPTED means it was interrupted rather than finishing on its own."
           (opencode-sidebar-jobs-changed))
         (opencode-run--handle-event type data)))))
 
+;; remove once fixed upstream
+;; https://github.com/r0man/plz-event-source/pull/19
+(defun opencode--repair-split-characters (string)
+  "Return STRING with the raw bytes of characters split between chunks decoded.
+`plz-event-source' decodes each chunk of the stream it receives separately,
+so a multibyte character split between two is left as raw bytes, which
+`json-parse-string' signals an error for.  This can be removed once that's
+fixed upstream."
+  (decode-coding-string (encode-coding-string string 'utf-8-unix) 'utf-8-unix))
+
 (defun opencode--handle-event (connection event)
   "Handle EVENT from the event stream of CONNECTION's server."
   (let* ((opencode--dispatching-connection connection)
-         (data (json-parse-string (plz-event-source-event-data event)
+         (data (json-parse-string (opencode--repair-split-characters
+                                   (plz-event-source-event-data event))
                                   :array-type 'list
                                   :object-type 'alist))
          (directory (map-nested-elt data '(location directory)))

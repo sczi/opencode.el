@@ -103,6 +103,26 @@
       (kill-buffer buffer-a)
       (kill-buffer buffer-b))))
 
+(ert-deftest opencode-event-split-character-test ()
+  "Events are handled when a chunk of the stream ends inside a character."
+  (let* ((json "{\"type\":\"test\",\"text\":\"привет €😀\"}")
+         (bytes (encode-coding-string (format "data: %s\n\n" json) 'utf-8))
+         (media-type (plz-event-source:text/event-stream))
+         handled)
+    (cl-letf (((symbol-function 'opencode--handle-message)
+               (lambda (data) (push (alist-get 'text data) handled))))
+      (dotimes (i (length bytes))
+        (with-temp-buffer
+          (let ((parser (plz-event-source-parser :buffer (buffer-name) :position 1)))
+            (dolist (chunk (list (substring bytes 0 i) (substring bytes i)))
+              (goto-char (point-max))
+              (plz-event-source-parser--insert
+               parser (plz-media-type-decode-coding-string media-type chunk)))
+            (setq handled nil)
+            (dolist (event (oref parser events))
+              (opencode--handle-event (opencode--make-connection :name 'a) event))
+            (should (equal '("привет €😀") handled))))))))
+
 (ert-deftest opencode-connection-for-url-test ()
   "Connections are found by URL, and named after the configured server."
   (let ((opencode-connections nil)

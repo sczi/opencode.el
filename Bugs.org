@@ -15,6 +15,12 @@ subagents causes [[https://github.com/anomalyco/opencode/issues/64073][other iss
 the labels we use to attach buffers, regions, and files to prompts depend on
 text properties, which evil removes when pasting. Use standard emacs yank
 commands to preserve them.
+** [[https://github.com/r0man/plz-event-source/issues/16][r0man/plz-event-source#16 Events parsed in one chunk can reach listeners out...]]
+events that arrive at the same time can be processed out of order. On linux
+where the clock is in nanoseconds, this will never realistically happen. On Mac
+and Windows where the clock is in microseconds, it might be a possibility. If mac or
+windows users ever report chunks streamed out of order, we should submit a fix
+upstream and add a workaround meanwhile.
 
 * in emacs 31 but fixed in master
 ** [[https://debbugs.gnu.org/cgi/bugreport.cgi?bug=82218][occasional permission prompts despite adding project directory to safe-local-variable-directories]]
@@ -26,6 +32,13 @@ happens when the prompt you're typing wraps
 ** [[https://debbugs.gnu.org/cgi/bugreport.cgi?bug=82035][Single char markdown headings are hidden]]
 ** [[https://debbugs.gnu.org/cgi/bugreport.cgi?bug=81979][handling line numbers in markdown links]]
 
+* bugs we currently have workarounds for
+** [[https://github.com/r0man/plz-event-source/pull/19][r0man/plz-event-source#19 Fix multibyte decoding by sczi]]
+remove our opencode--repair-split-characters workaround once fixed upstream
+** [[https://github.com/r0man/plz-event-source/pull/15][plz-event-source-parser-parse-line: Stack overflow in regexp matcher]]
+fixed upstream in 0.1.5-pre. when 0.1.5 is released we can depend on it and
+remove our workaround in opencode.el:43
+
 * other fixed bugs
 ** [[https://github.com/emacs-evil/evil/issues/2037][emacs-evil/evil#2037 evil-next-line can move up a line]]
 pressing j on prompt at the end of buffer makes it move up a line
@@ -34,5 +47,3 @@ fixed in master with [[https://github.com/emacs-evil/evil/pull/2038][#2038]]
 if you regularly get that warning message, the cause is probably a bug in
 emojify-mode. emojify-mode is no longer needed since emacs 29, so the fix
 is just to disable it.
-** [[https://github.com/r0man/plz-event-source/pull/15][plz-event-source-parser-parse-line: Stack overflow in regexp matcher]]
-make sure you are using at least version 0.1.5-pre

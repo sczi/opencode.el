@@ -613,6 +613,42 @@ have none, even if copied from sent input, as after a revert."
       (should (equal (cons "`AGENTS.md`hi" (list part))
                      (opencode--input-text-and-parts start (point)))))))
 
+(ert-deftest opencode-session-label-spacing-test ()
+  "A label is separated by a space from text or a label before it."
+  (dolist (case '(("" . "`a`")
+                  ("see" . "see `a`")
+                  ("see " . "see `a`")
+                  ("see\n" . "see\n`a`")))
+    (with-opencode-session-test-buffer
+      (opencode--output "Hi!\n\n")
+      (opencode--show-prompt)
+      (let ((start (point)))
+        (insert (car case))
+        (opencode--insert-label "a" '(files . ((name . "a"))))
+        (should (equal (cdr case)
+                       (car (opencode--input-text-and-parts start (point)))))
+        (opencode--insert-label "b" '(files . ((name . "b"))))
+        (should (equal (concat (cdr case) " `b`")
+                       (car (opencode--input-text-and-parts start (point)))))))))
+
+(ert-deftest opencode-session-mention-test ()
+  "A mention replaces the typed @, separated from the text before it."
+  (with-opencode-session-test-buffer
+    (opencode--output "Hi!\n\n")
+    (opencode--show-prompt)
+    (let ((start (point))
+          (last-command-event ?@)
+          (part '(agents . ((name . "explore")))))
+      (insert "ask")
+      (cl-letf (((symbol-function 'opencode--directory-skills) #'ignore)
+                ((symbol-function 'opencode--agents)
+                 (lambda () '(((name . "explore") (mode . "subagent")))))
+                ((symbol-function 'opencode--annotated-completion)
+                 (lambda (_prompt candidates) (cadr (car candidates)))))
+        (opencode-add-mention))
+      (should (equal (cons "ask `@explore`" (list part))
+                     (opencode--input-text-and-parts start (point)))))))
+
 (ert-deftest opencode-session-prompt-input-test ()
   "A sent prompt's input is copied editable and with working labels."
   (with-opencode-session-test-buffer

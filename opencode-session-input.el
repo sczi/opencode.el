@@ -297,8 +297,12 @@ The server silently drops all but text, PDFs and some images."
 
 (defun opencode--insert-label (name part)
   "Insert a label showing NAME that sends PART with the prompt.
+A space is inserted before it, unless it follows whitespace.
 The label is a single character, so it is deleted as a unit, and undo
 restores it together with PART."
+  ;; the prompt ends with a space, so none is added at the start of the input
+  (unless (memq (char-before) '(?\s ?\t ?\n))
+    (insert " "))
   (insert (propertize "￼"
                       'display (propertize name 'face 'markdown-ts-code-span)
                       'opencode-label-name name
@@ -450,8 +454,7 @@ Signal an error if one can't be attached."
       (pcase-let ((`(,name . ,part)
                    (opencode--annotated-completion "Mention: " candidates)))
         (delete-char -1)
-        (opencode--insert-label (concat "@" name) part)
-        (insert " ")))))
+        (opencode--insert-label (concat "@" name) part)))))
 
 (defun opencode--adopt-selection (agent model)
   "Make the local agent and model AGENT and MODEL, if non-nil."

@@ -592,7 +592,11 @@ that of a new session."
             (progn
               (with-current-buffer dired
                 (dired-mark-files-regexp "\\.txt\\'")
-                (should (equal "`a.txt``b.txt`" (add-to-new #'opencode-add-file-dwim))))
+                (should (equal "`a.txt``b.txt`" (add-to-new #'opencode-add-file-dwim)))
+                ;; the directory itself, without a file at point
+                (dired-unmark-all-marks)
+                (goto-char (point-min))
+                (should (equal "`./`" (add-to-new #'opencode-add-file-dwim))))
               (with-current-buffer source
                 (emacs-lisp-mode)
                 (goto-char (point-max))

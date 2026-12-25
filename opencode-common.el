@@ -303,9 +303,10 @@ a connection, and this is done for output from a process filter."
       (if (and (file-name-absolute-p file)
                (not (string-prefix-p "~" file)))
           (let ((expanded (expand-file-name (opencode--from-server-path file))))
-            (if (string-prefix-p root expanded)
-                (substring expanded (length root))
-              file))
+            (cond ((string= root expanded) "./")
+                  ((string-prefix-p root expanded)
+                   (substring expanded (length root)))
+                  (t file)))
         file))))
 
 (defun opencode--resolve-file-reference (file)

@@ -299,13 +299,14 @@ With a prefix argument (PROMPT-DIRECTORIES), show directories instead of files."
 
 (defun opencode-add-file-dwim (&optional new-session)
   "If in Dired, add all marked files, or file at point if none marked.
+If there's no file at point either, add the directory listed there.
 Otherwise add the current buffer's file.
 Otherwise prompt for file in current project.
 With a prefix argument NEW-SESSION, add them to a new session."
   (interactive "P")
   (let ((files (if (derived-mode-p 'dired-mode)
                    (or (dired-get-marked-files)
-                       (user-error "No file at point, and no marked files"))
+                       (list (dired-current-directory)))
                  (ensure-list (buffer-file-name)))))
     (if (not new-session)
         (mapc #'opencode-add-file (or files '(nil)))

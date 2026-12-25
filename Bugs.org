@@ -9,8 +9,6 @@ in opencode.el itself, see the issue tracker.
 This is both the diff reported in the sidebar, and what is sent to
 =opencode-files-finished-editing-functions=. This is not really possibly to
 support well on our end, it affects all opencode UI and needs [[https://github.com/anomalyco/opencode/issues/63507][#63507]] upstream to fix.
-recommended to stay on opencode 2.2.7 for now, as the switch to background only
-subagents causes [[https://github.com/anomalyco/opencode/issues/64073][other issues]]
 ** [[https://github.com/emacs-evil/evil/pull/1857][evil-paste-after removes text properties]]
 the labels we use to attach buffers, regions, and files to prompts depend on
 text properties, which evil removes when pasting. Use standard emacs yank

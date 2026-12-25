@@ -159,7 +159,8 @@ INTERRUPTED means it was interrupted rather than finishing on its own."
              (setq opencode-session-tokens (opencode--tokens-total .tokens))
              (setq opencode-session-cost (+ opencode-session-cost (or .cost 0)))
              (force-mode-line-update)
-             (opencode-sidebar-session-changed :session)))
+             (opencode-sidebar-session-changed :session))
+           (opencode--maybe-run-step-edited-hook .sessionID .files))
           (session.step.failed
            (opencode--update-claude-rate-limit .native.rateLimit)
            (opencode--with-session-buffer .sessionID

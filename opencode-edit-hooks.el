@@ -9,7 +9,7 @@
 
 ;;; Commentary:
 
-;; Run `opencode-file-edited-functions' after each edit, and
+;; Run `opencode-file-edited-functions' on each file edited, and
 ;; `opencode-files-finished-editing-functions' once a session goes idle,
 ;; sending the diagnostics they report back to the session.
 
@@ -24,11 +24,23 @@
   '(opencode--reload-elisp-file)
   "Hook run after opencode edits a file.
 This is an abnormal hook.  Each function receives three arguments, FILE,
-RANGES and SESSION-ID, after a completed write, edit, or patch tool call.
+RANGES and SESSION-ID.  It's run after each completed write, edit, or
+patch tool call, and after each step of the LLM, a response and its tool
+calls, for files that changed during it in some other way, like by a
+shell command.
+
 FILE is the edited file path.  RANGES is a list of (START-LINE . END-LINE)
-cons cells in the post-edit file, or nil when the whole file was written.
-For deletion-only edits, END-LINE is nil.  SESSION-ID is the session that
-made the edit, for reporting errors with `opencode-report-edit-error'."
+cons cells in the post-edit file, or nil when the whole file was written
+or they're unknown.  For deletion-only edits, END-LINE is nil.  After an
+edit or patch call they are the lines it changed, and after a step all
+lines of FILE changed so far in the turn.  SESSION-ID is the session that
+made the edit, for reporting errors with `opencode-report-edit-error'.
+
+The files changed during a step are from the server's snapshots of the
+worktree, which don't tell who changed them, so they include those you
+save meanwhile.  They omit gitignored files, and there are none outside a
+git repository, with snapshots disabled, or for a step that failed or was
+interrupted."
   :type 'hook
   :group 'opencode)
 
@@ -66,6 +78,99 @@ Designed to be set in `.dir-locals.el'"
   :type 'hook
   :group 'opencode)
 
+(defvar opencode--file-edited-hook-times (make-hash-table :test 'equal)
+  "Modification times of files after `opencode-file-edited-functions' last ran.
+A file that still has that time hasn't changed since the hook saw it.")
+
+(defun opencode--file-modification-time (file)
+  "Return the modification time of FILE, or nil if it doesn't exist."
+  (let ((remote-file-name-inhibit-cache t))
+    (file-attribute-modification-time (file-attributes (file-truename file)))))
+
+(defun opencode--file-changed-since-hook-p (file)
+  "Return non-nil if FILE exists and changed since its edited hook last ran."
+  (when-let* ((time (opencode--file-modification-time file)))
+    (not (equal time (gethash (file-truename file)
+                              opencode--file-edited-hook-times)))))
+
+(defun opencode--run-file-edited-hook (file ranges session-id)
+  "Run `opencode-file-edited-functions' on FILE, RANGES and SESSION-ID."
+  (unwind-protect
+      (run-hook-with-args 'opencode-file-edited-functions file ranges session-id)
+    (puthash (file-truename file) (opencode--file-modification-time file)
+             opencode--file-edited-hook-times)))
+
+(defun opencode--run-step-edited-hook (file ranges session-id)
+  "Run the edited hook on FILE, RANGES and SESSION-ID if it hasn't seen FILE.
+Errors are logged, so that it still runs on the other files of the step."
+  (condition-case err
+      (when (opencode--file-changed-since-hook-p file)
+        (opencode--run-file-edited-hook file ranges session-id))
+    (error
+     (message "opencode: file edited hook failed on %s: %s"
+              file (error-message-string err))
+     (opencode--log-event "WARNING FILE EDITED HOOK"
+                          (format "Failed on %s: %S" file err)))))
+
+(defvar opencode--pending-step-edits (make-hash-table :test 'equal)
+  "Session ids to (COUNT . FUNCTIONS) while steps' edited hooks have yet to run.
+COUNT is how many steps are waiting for a diff, and FUNCTIONS are to be
+called once there are none, newest first.")
+
+(defun opencode--after-step-edits (session-id function)
+  "Call FUNCTION once SESSION-ID has no steps whose edited hooks have yet to run."
+  (if-let* ((pending (gethash session-id opencode--pending-step-edits)))
+      (push function (cdr pending))
+    (funcall function)))
+
+(defun opencode--step-edits-finished (session-id)
+  "Note that the edited hooks of one of SESSION-ID's steps have run."
+  (let ((pending (gethash session-id opencode--pending-step-edits)))
+    (when (zerop (cl-decf (car pending)))
+      (remhash session-id opencode--pending-step-edits)
+      (mapc #'funcall (reverse (cdr pending))))))
+
+(defun opencode--maybe-run-step-edited-hook (session-id files)
+  "Run per-file hooks for the FILES changed during a step of SESSION-ID.
+FILES are relative to the worktree.  Those the hooks have already seen,
+as they were changed by an edit tool, are skipped.  The server only has
+diffs of turns, so the ranges are of all changes in the turn."
+  (when-let* ((opencode-file-edited-functions)
+              (changed
+               (cl-loop for name in files
+                        for file = (opencode--resolve-file-reference name)
+                        ;; Remote files can only be checked from a timer
+                        when (and file
+                                  (or (file-remote-p file)
+                                      (opencode--file-changed-since-hook-p file)))
+                        collect (cons name file))))
+    (cl-incf (car (or (gethash session-id opencode--pending-step-edits)
+                      (puthash session-id (list 0) opencode--pending-step-edits))))
+    (cl-flet ((run (diff)
+                (unwind-protect
+                    (pcase-dolist (`(,name . ,file) changed)
+                      (let ((entry (seq-find (lambda (entry)
+                                               (equal (alist-get 'file entry) name))
+                                             diff)))
+                        (opencode--outside-process-filter-if-remote
+                         file #'opencode--run-step-edited-hook
+                         file (opencode--patch-ranges (alist-get 'patch entry))
+                         session-id)))
+                  (opencode--step-edits-finished session-id))))
+      (opencode-api-session-diff (session-id)
+          diff
+        :else (lambda (message)
+                (opencode--log-event "WARNING FILE EDITED HOOK"
+                                     (format "Session diff failed: %s" message))
+                (run nil))
+        (run diff)))))
+
+(defun opencode--patch-ranges (patch)
+  "Return the line ranges PATCH, the diff of a file or nil, changed."
+  (when patch
+    (mapcan (lambda (entry) (copy-sequence (cdr entry)))
+            (opencode-diff->source-line-ranges patch))))
+
 (defun opencode--maybe-run-file-edited-hook (session-id tool input metadata)
   "Run per-file hooks for the files edited by SESSION-ID's completed TOOL call.
 INPUT is the input of the call, and METADATA its result metadata."
@@ -78,13 +183,11 @@ INPUT is the input of the call, and METADATA its result metadata."
               ;; The patch tool's diff headers have absolute paths, so trust .file
               (mapcar (lambda (file)
                         (cons (alist-get 'file file)
-                              (mapcan (lambda (entry) (copy-sequence (cdr entry)))
-                                      (opencode-diff->source-line-ranges
-                                       (alist-get 'patch file)))))
+                              (opencode--patch-ranges (alist-get 'patch file))))
                       (alist-get 'files metadata)))))
     (when-let* ((file (opencode--resolve-file-reference (car file-ranges))))
       (opencode--outside-process-filter-if-remote
-       file #'run-hook-with-args 'opencode-file-edited-functions
+       file #'opencode--run-file-edited-hook
        file (cdr file-ranges) session-id))))
 
 (defun opencode--outside-process-filter-if-remote (file function &rest args)
@@ -176,12 +279,16 @@ If the session was INTERRUPTED, cancel any running hooks instead."
             :else (lambda (message)
                     (opencode--log-event "WARNING FINISHED EDITING HOOK"
                                          (format "Session diff failed: %s" message)))
-            ;; A prompt sent since would make this the diff of an unfinished turn
-            (when (and diff
-                       (eq request opencode--files-finished-editing-request)
-                       (equal opencode-session-status "idle"))
-              (opencode--run-files-finished-editing-hooks
-               (opencode--session-diff-files diff) hooks))))))))
+            (opencode--after-step-edits
+             session-id
+             (lambda ()
+               (opencode--with-session-buffer session-id
+                 ;; A prompt sent since would make this the diff of an unfinished turn
+                 (when (and diff
+                            (eq request opencode--files-finished-editing-request)
+                            (equal opencode-session-status "idle"))
+                   (opencode--run-files-finished-editing-hooks
+                    (opencode--session-diff-files diff) hooks)))))))))))
 
 (defcustom opencode-indent-files-excluded-modes
   '(python-base-mode

@@ -3094,6 +3094,45 @@ diff is requested, then a function to answer that request."
       (funcall respond (list (opencode-session-test--diff-entry "opencode-api.el" "modified")))
       (should (equal hook-calls '(("opencode-api.el")))))))
 
+(ert-deftest opencode-step-edited-hook-test ()
+  "Existing files the hook hasn't seen are passed to it, even without a diff.
+One function failing on a file doesn't stop the others."
+  (with-opencode-session-test-buffer
+    (let* ((default-directory (file-name-as-directory (make-temp-file "opencode-step" t)))
+           (opencode--file-edited-hook-times (make-hash-table :test 'equal))
+           (opencode--pending-step-edits (make-hash-table :test 'equal))
+           (calls nil)
+           (fail nil)
+           (finished nil)
+           (opencode-file-edited-functions
+            (list (lambda (file ranges session-id)
+                    (push (list (file-name-nondirectory file) ranges session-id) calls)
+                    (when (equal (file-name-nondirectory file) "a") (error "Broken")))))
+           (inhibit-message t))
+      (unwind-protect
+          (cl-letf (((symbol-function 'opencode-api--request)
+                     (lambda (_method _path &rest args)
+                       (setq fail (plist-get args :else)))))
+            (write-region "a" nil "a")
+            (write-region "b" nil "b")
+            (opencode--maybe-run-step-edited-hook "session" '("a" "missing" "b"))
+            (opencode--after-step-edits "session" (lambda () (setq finished t)))
+            (should-not calls)
+            (should-not finished)
+            (funcall fail "no diff")
+            (should (equal '(("a" nil "session") ("b" nil "session")) (reverse calls)))
+            (should finished)
+            ;; Files it has seen don't need another request
+            (setq fail nil)
+            (opencode--maybe-run-step-edited-hook "session" '("a" "missing" "b"))
+            (should-not fail)
+            (set-file-times "b" 0)
+            (opencode--maybe-run-step-edited-hook "session" '("a" "b"))
+            (funcall fail "no diff")
+            (should (equal '("b" nil "session") (car calls)))
+            (should (length= calls 3)))
+        (delete-directory default-directory t)))))
+
 (defmacro opencode-session-test--with-btw (response &rest body)
   "Run BODY with generate requests answered with RESPONSE.
 BODY can refer to the requests made as `requests', newest first, and to the

@@ -239,36 +239,37 @@ whatever you have =newline= bound to to write multiline prompts.
 :PROPERTIES:
 :CUSTOM_ID: emacs-integrations
 :END:
-- runs =opencode-file-edited-functions= after edit tool calls. The default
-    hook will reload file after edits to emacs lisp files. You can also add
-    =opencode-fix-parens= to fix parentheses with parinfer if =parinfer-rust-mode=
-    is installed after edits to lisp files.
+- runs =opencode-file-edited-functions= after edit tool calls, and after each
+  step of the LLM for files changed in other ways, like by shell commands. The
+  latter requires a git repository, and includes files you save during the step.
+  The default hook will reload file after edits to emacs lisp files. You can
+  also add =opencode-fix-parens= to fix parentheses with parinfer if
+  =parinfer-rust-mode= is installed after edits to lisp files.
 - calls =opencode-files-finished-editing-functions= with a list of all files
-    changed in the last assistant turn, including by shell commands, according
-    to the server's snapshot diff, so it requires a git repository and gitignored
-    files aren't included. Add =opencode-indent-files= here to
-    automatically fix indentation with =indent-region=, and
-    =opencode-flycheck-edited-files= to run flycheck and report all errors and
-    warnings in the edited files to the LLM.
-    #+begin_quote
-    *⚠️ WARNING:* opencode-fix-parens, opencode-indent-files, and
-    opencode-flycheck-edited-files are all disabled by default, but if you use
-    them they call revert-buffer, discarding changes in emacs in favor of llm
-    edits. I use git worktrees or just stash, if I am editing at the same time
-    as an llm.
-    #+end_quote
-    You can set project specific hooks in
-    =opencode-project-files-finished-editing-functions=. We include
-    =opencode-uv-pytest= and =opencode-emacs-ert= which will run all tests from
-    pytest and ERT and report errors to the LLM. They are defined using
-    =opencode-run-command-diagnostic= which you can use to run any shell command
-    and report errors to the LLM. To set up a python project to run pytest
-    after LLM edits add your project directory to
-    =safe-local-variable-directories= and then create a =.dir-locals.el= in the
-    project directory with:
-    #+begin_src elisp
+  changed in the last assistant turn, including by shell commands, according to
+  the server's snapshot diff, so it requires a git repository and gitignored
+  files aren't included. Add =opencode-indent-files= here to automatically fix
+  indentation with =indent-region=, and =opencode-flycheck-edited-files= to run
+  flycheck and report all errors and warnings in the edited files to the LLM.
+  #+begin_quote
+  *⚠️ WARNING:* opencode-fix-parens, opencode-indent-files, and
+  opencode-flycheck-edited-files are all disabled by default, but if you use
+  them they call revert-buffer, discarding changes in emacs in favor of llm
+  edits. I use git worktrees or just stash, if I am editing at the same time
+  as an llm.
+  #+end_quote
+  You can set project specific hooks in
+  =opencode-project-files-finished-editing-functions=. We include
+  =opencode-uv-pytest= and =opencode-emacs-ert= which will run all tests from
+  pytest and ERT and report errors to the LLM. They are defined using
+  =opencode-run-command-diagnostic= which you can use to run any shell command
+  and report errors to the LLM. To set up a python project to run pytest
+  after LLM edits add your project directory to
+  =safe-local-variable-directories= and then create a =.dir-locals.el= in the
+  project directory with:
+  #+begin_src elisp
 ((nil . ((opencode-project-files-finished-editing-functions . (opencode-uv-pytest)))))
-    #+end_src
+  #+end_src
 - add any emacs buffer to chat context with =opencode-add-buffer-dwim=
 - add files to context with =opencode-add-file-dwim=
 - add selected region to context with =opencode-add-region=
@@ -277,40 +278,40 @@ whatever you have =newline= bound to to write multiline prompts.
   opencode session by default. when called with a prefix argument they'll start a new
   session with that context in its prompt
 - start a new session to fix all flycheck errors in the current buffer with
-    =opencode-fix-flycheck=, or with a prefix argument it will just fix the
-    flycheck errors at point
+  =opencode-fix-flycheck=, or with a prefix argument it will just fix the flycheck
+  errors at point
 - start a new session to diagnose and fix failed tests from the ERT results
-    buffer with =opencode-fix-ert=, bound to =o= in =ert-results-mode=. By default it
-    will diagnose all failed tests, but with a prefix argument will just
-    diagnose the test at point.
+  buffer with =opencode-fix-ert=, bound to =o= in =ert-results-mode=. By default it
+  will diagnose all failed tests, but with a prefix argument will just diagnose
+  the test at point.
 - other packages can call =opencode-run-prompt= to run a prompt in a temporary
-    session, and get the answer once it's done:
-    #+begin_src elisp
+  session, and get the answer once it's done:
+  #+begin_src elisp
 (opencode-run-prompt "Summarize this project"
                      :on-done (lambda (text) (message "%s" text)))
-    #+end_src
-    It returns a run, which =opencode-cancel-run= cancels. Images and other files
-    can be attached with =:files=, as file names or =(data . BYTES)=:
-    #+begin_src elisp
+  #+end_src
+  It returns a run, which =opencode-cancel-run= cancels. Images and other files
+  can be attached with =:files=, as file names or =(data . BYTES)=:
+  #+begin_src elisp
 (opencode-run-prompt "What's wrong with this layout?"
                      :files (list "mockup.png" (cons 'data png-bytes))
                      :on-done (lambda (text) (message "%s" text)))
-    #+end_src
+  #+end_src
 - support for [[#worktrees][git worktrees]] per session
 - =`file`= and =file:line= references in LLM output are turned into clickable buttons
 - complete on project symbols from within chat sessions
 
-    In chat buffers, we set =completion-at-point-functions= to complete with
-    eglot or slime if you're connected, and to complete elisp symbols if your
-    project contains elisp. We also complete using the TAGS file if your
-    project contains one.
+  In chat buffers, we set =completion-at-point-functions= to complete with eglot
+  or slime if you're connected, and to complete elisp symbols if your project
+  contains elisp. We also complete using the TAGS file if your project contains
+  one.
 - use =dabbrev-expand= in the chat window to complete long variable or function
-    names from your code buffers. We set =dabbrev-select-buffers-function= in the
-    chat windows, to include all other buffers from your project.
+  names from your code buffers. We set =dabbrev-select-buffers-function= in the
+  chat windows, to include all other buffers from your project.
 - configure how your custom MCP and tools are displayed with =opencode-tool-formatters=
 - I use with [[https://github.com/sczi/eval-elisp-mcp][eval-elisp-mcp]] when developing in elisp.
 - For python development integrated with opencode.el, with features like AI
-    autodebugging exceptions, check out [[https://github.com/sczi/swanky-python/][Swanky Python]]
+  autodebugging exceptions, check out [[https://github.com/sczi/swanky-python/][Swanky Python]]
 
 * Worktrees
 :PROPERTIES:
@@ -514,6 +515,8 @@ PRs for relatively small changes or fixes are welcome. For large new features or
 changes, please instead open an issue with a markdown specification we can
 discuss.
 
+Discuss the project on our irc channel, [[https://web.libera.chat/#opencode.el][#opencode.el on libera.chat]]
+
 * Comparison to Agent Shell
 :PROPERTIES:
 :CUSTOM_ID: comparison-to-agent-shell
@@ -640,7 +643,8 @@ myself.
 - =opencode-server-password= configures how to authenticate to the opencode server
 - the =opencode-faces= group configures faces used when displaying sessions
 - =opencode-toast-function= is used to show toast notifications
-- =opencode-file-edited-functions= is a hook run after edit tool calls
+- =opencode-file-edited-functions= is a hook run on each file the LLM edits,
+  with edit tools or shell commands
 - =opencode-files-finished-editing-functions= is a hook run after the assistant
   response finishes, with all files changed during it
 - =opencode-project-files-finished-editing-functions= is a buffer local hook run

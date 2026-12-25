@@ -1228,24 +1228,36 @@ session.  x cancels them, and they're no longer shown."
         (funcall state 'return nil)
         (should-not (buffer-live-p preview))))))
 
-(ert-deftest opencode-integration-finished-editing-diagnostics-test ()
-  "Diagnostics reported after a turn's edits are sent to the LLM in a new turn."
+(ert-deftest opencode-integration-edit-hooks-test ()
+  "Hooks run on each change by an edit tool or the shell, then after the turn.
+Diagnostics reported after the turn are sent to the LLM in a new turn."
   (let ((opencode-test-snapshots t))
-    (opencode-test-with-session '(("a.txt" . "alpha\n"))
+    (opencode-test-with-session '(("a.txt" . "alpha\nbeta\ngamma\n") ("b.txt" . "b\n"))
       (let* ((reported nil)
+             (calls nil)
+             (opencode-file-edited-functions
+              (list (lambda (file ranges _session-id)
+                      (push (cons (file-name-nondirectory file) ranges) calls))))
              (opencode-files-finished-editing-functions
               (list (lambda (_files done)
+                      (push 'finished calls)
                       (if reported
                           (funcall done)
                         (setq reported t)
                         (funcall done "- a.txt:1:1: error: ALPHA is wrong"))))))
         (opencode-test-llm-reply
          '((:tool "edit" ((path . "a.txt") (oldString . "alpha") (newString . "ALPHA"))))
+         '((:tool "shell" ((command . "sed -i s/gamma/GAMMA/ a.txt; echo more >> b.txt"))))
          "Edited."
          "Fixed.")
         (opencode-test-send "Shout alpha")
         (opencode-test-wait-for-output "Fixed.")
         (opencode-test-wait-until (opencode-test-at-prompt-p))
+        (should (equal '(("a.txt" (1 . 1))
+                         ("a.txt" (1 . 1) (3 . 3))
+                         ("b.txt" (2 . 2))
+                         finished)
+                       (reverse calls)))
         (let ((text (opencode-test-llm-user-text (car (last opencode-test-llm-requests)))))
           (should (string-prefix-p "Diagnostics were reported after editing files." text))
           (should (string-search "- a.txt:1:1: error: ALPHA is wrong" text)))

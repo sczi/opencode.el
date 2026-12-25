@@ -1,6 +1,6 @@
 #+TITLE: opencode.el
 #+OPTIONS: toc:nil
-/Jump to:/ [[#overview][Overview]] · [[#installation][Installation]] · [[#global-shortcuts][Global Shortcuts]] · [[#connecting][Connecting]] · [[#project-management][Project Management]] · [[#session-management][Session Management]] · [[#chat-sessions][Chat Sessions]] · [[#emacs-integrations][Emacs Integrations]] · [[#notifications][Notifications]] · [[#usage-statistics][Statistics]] · [[#sidebar][Sidebar]] · [[#commands][Commands]] · [[#question-tool][Question Tool]] · [[#multiple-opencode-connections-and-tramp][Multiple Connections and TRAMP]] · [[#security][Security]] · [[#bugs][Bugs]] · [[#contributing][Contributing]] · [[#comparison-to-agent-shell][Comparison to Agent Shell]] · [[#configuration][Configuration]]
+/Jump to:/ [[#overview][Overview]] · [[#installation][Installation]] · [[#global-shortcuts][Global Shortcuts]] · [[#connecting][Connecting]] · [[#project-management][Project Management]] · [[#session-management][Session Management]] · [[#chat-sessions][Chat Sessions]] · [[#emacs-integrations][Emacs Integrations]] · [[#worktrees][Worktrees]] · [[#notifications][Notifications]] · [[#usage-statistics][Statistics]] · [[#sidebar][Sidebar]] · [[#commands][Commands]] · [[#question-tool][Question Tool]] · [[#multiple-opencode-connections-and-tramp][Multiple Connections and TRAMP]] · [[#security][Security]] · [[#bugs][Bugs]] · [[#contributing][Contributing]] · [[#comparison-to-agent-shell][Comparison to Agent Shell]] · [[#configuration][Configuration]]
 
 [[file:screenshots/overview.png]]
 
@@ -296,16 +296,7 @@ whatever you have =newline= bound to to write multiline prompts.
                      :files (list "mockup.png" (cons 'data png-bytes))
                      :on-done (lambda (text) (message "%s" text)))
     #+end_src
-- =opencode-new-worktree= creates a new worktree and starts a session in it.
-
-    When run from inside a session, it will create a new worktree and move the
-    session into it, prompting whether to also move uncommitted changes into
-    the new worktree, if there are any.
-
-    We automatically add new worktrees to =safe-local-variable-directories= if
-    the git top level directory was already considered safe, to maintain
-    project settings like =opencode-project-files-finished-editing-functions= you
-    may have in =.dir-locals.el=
+- support for [[#worktrees][git worktrees]] per session
 - =`file`= and =file:line= references in LLM output are turned into clickable buttons
 - complete on project symbols from within chat sessions
 
@@ -320,6 +311,43 @@ whatever you have =newline= bound to to write multiline prompts.
 - I use with [[https://github.com/sczi/eval-elisp-mcp][eval-elisp-mcp]] when developing in elisp.
 - For python development integrated with opencode.el, with features like AI
     autodebugging exceptions, check out [[https://github.com/sczi/swanky-python/][Swanky Python]]
+
+* Worktrees
+:PROPERTIES:
+:CUSTOM_ID: worktrees
+:END:
+
+=opencode-new-worktree=, when run outside a chat session, will create a new
+worktree and start a new session in it. When run from inside a session, it will
+create a new worktree and move the session into it, prompting whether to also
+move uncommitted changes into the new worktree, if there are any.
+
+We automatically add new worktrees to =safe-local-variable-directories= if the git
+top level directory was already in =safe-local-variable-directories=, so that the
+worktree uses project settings like
+=opencode-project-files-finished-editing-functions= you may have set in
+=.dir-locals.el=
+
+To see git worktrees in the magit status buffer, add to your config:
+#+begin_src emacs-lisp
+(add-hook 'magit-status-sections-hook #'magit-insert-worktrees t)
+#+end_src
+
+Opencode uses detached worktrees, meaning it just creates worktrees pointing to
+a commit, the worktree doesn't have its own branch. This makes it quicker to
+clean up when you're finished with it, as there's no branch to delete. In the
+magit status buffer, delete worktrees with =Z k= (or =* k= for evil users), or with
+point on a worktree, just press =k= (=x= for evil users).
+
+When you are working on something bigger that deserves its own branch, in the
+status buffer for the worktree with point over the commit, use =b c= to create a
+branch for it.
+
+Magit makes it easy to work with detached worktrees. When in a worktree you can
+use =d d= (diff dwim) or =E r= (Ediff range) to compare it to main. And when in
+the status buffer for main, with point over a worktree, you can quickly merge it
+using =m m= (merge), or =r e= (rebase elsewhere), and magit will automatically fill
+in the commit for the worktree at point.
 
 * Notifications
 :PROPERTIES:

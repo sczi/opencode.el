@@ -32,6 +32,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'subr-x)
 
 (defun opencode--git-unquote-file-name (file)
   "Return FILE with Git-style C quoting decoded if present.

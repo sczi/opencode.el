@@ -19,6 +19,7 @@ where the clock is in nanoseconds, this will never realistically happen. On Mac
 and Windows where the clock is in microseconds, it might be a possibility. If mac or
 windows users ever report chunks streamed out of order, we should submit a fix
 upstream and add a workaround meanwhile.
+fixed upstream, remove this when 0.1.5 is released
 
 * in emacs 31 but fixed in master
 ** [[https://debbugs.gnu.org/cgi/bugreport.cgi?bug=82218][occasional permission prompts despite adding project directory to safe-local-variable-directories]]
@@ -32,12 +33,18 @@ happens when the prompt you're typing wraps
 
 * bugs we currently have workarounds for
 ** [[https://github.com/r0man/plz-event-source/pull/19][r0man/plz-event-source#19 Fix multibyte decoding by sczi]]
-remove our opencode--repair-split-characters workaround once fixed upstream
+fixed upstrema, remove our opencode--repair-split-characters workaround once
+0.1.5 is released
 ** [[https://github.com/r0man/plz-event-source/pull/15][plz-event-source-parser-parse-line: Stack overflow in regexp matcher]]
 fixed upstream in 0.1.5-pre. when 0.1.5 is released we can depend on it and
 remove our workaround in opencode.el:43
 
 * other fixed bugs
+** [[https://github.com/anomalyco/opencode/pull/77088][opencode#77088 generated title dropped when another session event commits before it]]
+opencode v2.7.0 sometimes drops the generated title, leaving the session
+untitled. It makes =opencode-integration-text-response-test= flaky, timing out
+waiting for the title, mostly when run after the other integration tests.
+fixed upstream after v2.7.0
 ** [[https://github.com/emacs-evil/evil/issues/2037][emacs-evil/evil#2037 evil-next-line can move up a line]]
 pressing j on prompt at the end of buffer makes it move up a line
 fixed in master with [[https://github.com/emacs-evil/evil/pull/2038][#2038]]

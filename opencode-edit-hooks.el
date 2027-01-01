@@ -301,6 +301,7 @@ If the session was INTERRUPTED, cancel any running hooks instead."
     nim-mode
     nim-ts-mode
     org-mode
+    markdown-mode
     json-mode
     js-json-mode
     toml-mode
@@ -387,7 +388,8 @@ after `opencode-command-diagnostic-timeout' seconds."
                              (error-message-string err)))))))
 
 (defun opencode--emacs-ert-command ()
-  "Return the batch Emacs command used to test with ERT."
+  "Return the batch Emacs command used to test with ERT.
+Regexps matching test names can be appended to it, to only run those tests."
   (let ((test-files
          (cl-loop for file in (directory-files-recursively
                                default-directory "\\(?:-test\\|-tests\\)\\.el\\'")
@@ -417,17 +419,27 @@ after `opencode-command-diagnostic-timeout' seconds."
               append (list "-l" file))
      ;; Set after loading, since libraries like dbus call `read-event' on load
      (list "--eval" "(setq inhibit-interaction t)"
-           "-f" "ert-run-tests-batch-and-exit"))))
+           "--eval"
+           (prin1-to-string
+            '(let ((selector (if command-line-args-left
+                                 (string-join command-line-args-left "\\|")
+                               t)))
+               ;; ERT considers running no tests a success
+               (unless (ert-select-tests selector t)
+                 (message "No tests match %s" selector)
+                 (kill-emacs 2))
+               (ert-run-tests-batch-and-exit selector)))))))
 
 (defun opencode--emacs-ert-script ()
   "Write a script running the tests of `default-directory' with ERT.
-Return its file name.  It's overwritten on each call, and left in place
-so it can be inspected when tests fail."
+Its arguments are regexps matching the names of the tests to run, by
+default all.  Return its file name.  It's overwritten on each call, and
+left in place so it can be inspected when tests fail."
   (let ((script (expand-file-name (locate-user-emacs-file "opencode-ert-runner.sh"))))
     (with-temp-file script
       (insert "#!/bin/sh\nexec "
               (mapconcat #'shell-quote-argument (opencode--emacs-ert-command) " ")
-              "\n"))
+              " \"$@\"\n"))
     (set-file-modes script #o700)
     script))
 
